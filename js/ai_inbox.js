@@ -765,6 +765,10 @@ window.POS_AI_INBOX = (function () {
     if (guardEl) guardEl.style.display = "none";
     if (mainEl) mainEl.style.display = "block";
 
+    const sess = getSession();
+    if (sess && (sess.activeCabang === "korpri" || sess.activeCabang === "pringsewu")) {
+      state.inboxCabang = sess.activeCabang;
+    }
     const cbSel = document.getElementById("inbox-paste-cabang");
     if (cbSel) cbSel.value = state.inboxCabang;
 
@@ -1121,20 +1125,15 @@ window.POS_AI_INBOX = (function () {
   }
 
   async function ensureBranchDataLoaded(targetCabang, targetModule) {
-    // Tunggu reload MASTER BARANG & PELANGGAN cabang tujuan sebelum draft diterapkan
-    if (window.POS_RETAIL) {
-      if (typeof window.POS_RETAIL.loadBootstrapData === "function") {
-        await window.POS_RETAIL.loadBootstrapData(true);
-      } else if (typeof window.POS_RETAIL.refreshBootstrap === "function") {
-        await window.POS_RETAIL.refreshBootstrap(targetCabang);
-      }
+    if (window.POS_RETAIL && typeof window.POS_RETAIL.loadBootstrap === "function") {
+      await window.POS_RETAIL.loadBootstrap();
     }
     if (targetModule === "TUGAS_SUPIR" && window.POS_DRIVER_CUSTOMER) {
       if (typeof window.POS_DRIVER_CUSTOMER.loadPelanggan === "function") {
-        await window.POS_DRIVER_CUSTOMER.loadPelanggan(true);
+        await window.POS_DRIVER_CUSTOMER.loadPelanggan();
       }
-      if (typeof window.POS_DRIVER_CUSTOMER.loadTugasSupir === "function") {
-        await window.POS_DRIVER_CUSTOMER.loadTugasSupir(true);
+      if (typeof window.POS_DRIVER_CUSTOMER.loadDaftarTugasSupir === "function") {
+        await window.POS_DRIVER_CUSTOMER.loadDaftarTugasSupir();
       }
     }
   }

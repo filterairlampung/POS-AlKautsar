@@ -8,6 +8,7 @@
 ============================================================================ */
 
 :root {
+  --primary-color: #005A9C;
   --primary-blue: #005A9C;
   --primary-dark: #004477;
   --primary-soft: #e0f2fe;
@@ -24,6 +25,7 @@
 
 /* Tema Dinamis Cabang Korpri */
 body[data-branch="korpri"] {
+  --primary-color: #005A9C;
   --primary-blue: #005A9C;
   --primary-dark: #004477;
   --primary-soft: #e0f2fe;
@@ -31,6 +33,7 @@ body[data-branch="korpri"] {
 
 /* Tema Dinamis Cabang Pringsewu */
 body[data-branch="pringsewu"] {
+  --primary-color: #0f766e;
   --primary-blue: #0f766e;
   --primary-dark: #083d39;
   --primary-soft: #ccfbf1;
@@ -38,6 +41,7 @@ body[data-branch="pringsewu"] {
 
 /* Tema Dinamis Mode Gabungan (Bos / Admin) */
 body[data-branch="all"] {
+  --primary-color: #1e293b;
   --primary-blue: #1e293b;
   --primary-dark: #0f172a;
   --primary-soft: #e2e8f0;

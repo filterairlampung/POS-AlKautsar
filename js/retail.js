@@ -1381,7 +1381,7 @@ async function loadKolomUangArusKas() {
     populateCoaOptions();
 
     window.POS_AUTH.showToast(res.pesan || "Arus kas berhasil dicatat.", "success");
-    loadKolomUangArusKas().catch(() => {});
+    
   }
 
   async function submitTutupKas(event) {
@@ -1417,7 +1417,7 @@ async function loadKolomUangArusKas() {
     const tglInput = document.getElementById("tutup-kas-tanggal");
     if (tglInput) tglInput.value = "";
     window.POS_AUTH.showToast(res.pesan || "Tutup Kas berhasil diproses!", "success");
-    loadKolomUangArusKas().catch(() => {});
+    
   }
 
   // ==========================================================================
@@ -2064,7 +2064,8 @@ async function loadKolomUangArusKas() {
       } else {
         const rowsHtml = activeKas
           .map((k) => {
-            const isMasuk = String(k.kategori || "").toLowerCase() === "pemasukan";
+            const katLower = String(k.kategori || "").toLowerCase();
+            const isMasuk = katLower === "pemasukan" || katLower === "saldo awal";
             const nominal = k.nominal !== undefined ? k.nominal : isMasuk ? k.kasMasuk : k.kasKeluar;
             const voidBtn = bolehVoid
               ? `<button type="button" class="btn-aksi btn-void" onclick="POS_RETAIL.openVoidModal('kas', '${escapeHtml(k.idKas)}')">
@@ -2240,6 +2241,7 @@ async function loadKolomUangArusKas() {
 
     // Sinkronisasi ulang stok & rekap terbaru dari server
     loadBootstrap().catch(() => {});
+    loadRiwayatOperasional().catch(() => {});
   }
 
   // ==========================================================================

@@ -14,8 +14,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Al-Kautsar POS">
-  <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png?v=2">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=2">
 
   <!-- Font & Ikon -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -58,8 +58,12 @@
     <!-- ================================================================== -->
     <section id="halaman-login">
       <div class="login-container">
-        <div class="login-logo-icon">
-          <i class="fas fa-droplet"></i>
+        <div class="login-logo-icon" style="overflow: hidden; padding: 0;">
+          <img
+            src="./icons/icon-192.png?v=2"
+            alt="Logo Al-Kautsar"
+            style="width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block;"
+          >
         </div>
         <h2>POS Al-Kautsar v3.0</h2>
         <p class="login-subtitle">Single Codebase Multi-Cabang &bull; Korpri &amp; Pringsewu</p>
@@ -131,7 +135,7 @@
         </div>
 
         <div id="pesan-error" style="display: none;"></div>
-        <div class="login-env-badge">Staging v3.0 &bull; RBAC 5 Peran</div>
+        <div class="login-env-badge">Al-Kautsar POS v3.0 &bull; RBAC 5 Peran</div>
       </div>
     </section>
 
@@ -146,8 +150,12 @@
       <!-- SIDEBAR NAVIGASI (RBAC 5 PERAN) -->
       <aside id="app-sidebar" class="sidebar no-print">
         <div class="sidebar-header">
-          <div class="sidebar-brand-title">
-            <i class="fas fa-droplet"></i> Al-Kautsar POS
+          <div class="sidebar-brand-title" style="display: flex; align-items: center; gap: 8px;">
+            <img
+              src="./icons/icon-192.png?v=2"
+              alt="Al-Kautsar"
+              style="width: 26px; height: 26px; object-fit: contain; border-radius: 6px;"
+            > Al-Kautsar POS
           </div>
           <div id="sidebar-branch-label" class="sidebar-branch-label">Cabang Korpri</div>
         </div>

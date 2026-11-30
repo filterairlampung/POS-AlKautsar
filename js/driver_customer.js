@@ -895,7 +895,9 @@ window.POS_DRIVER_CUSTOMER = (function () {
   function renderTugasSupirList() {
     const container = document.getElementById("supir-tugas-container");
     if (!container) return;
-
+    const verifier = canVerifySetoran();
+    const btnMulai = document.querySelector('#page-supir button[onclick*="openMulaiAntarModal"]');
+    if (btnMulai) btnMulai.style.display = verifier ? "inline-flex" : "none";
     const list = state.tugasList.filter((t) => {
       const st = String(t.status || "").toUpperCase();
       if (state.supirTab === "aktif") return st === "TERJADWAL" || st === "BERANGKAT";
@@ -913,8 +915,6 @@ window.POS_DRIVER_CUSTOMER = (function () {
       container.innerHTML = `<p class="empty-state-text">${emptyMsg}</p>`;
       return;
     }
-
-    const verifier = canVerifySetoran();
 
     container.innerHTML = list
       .map((t) => {
@@ -983,7 +983,7 @@ window.POS_DRIVER_CUSTOMER = (function () {
                 : ""
             }
             ${
-              t.status === "BERANGKAT" || t.status === "TERJADWAL"
+              (t.status === "BERANGKAT" || t.status === "TERJADWAL")
                 ? `<button type="button" class="btn-aksi-primary" onclick="POS_DRIVER_CUSTOMER.openSelesaiModal('${escapeHtml(t.tugasId)}')">
                     <i class="fas fa-clipboard-check"></i> Selesai Pengantaran
                    </button>`
@@ -997,7 +997,7 @@ window.POS_DRIVER_CUSTOMER = (function () {
                 : ""
             }
             ${
-              t.status === "BERANGKAT" || t.status === "TERJADWAL"
+              (t.status === "BERANGKAT" || t.status === "TERJADWAL") && verifier
                 ? `<button type="button" class="btn-chip-cal" onclick="POS_DRIVER_CUSTOMER.batalkanTugasCalendar('${escapeHtml(t.tugasId)}')" title="Batalkan tugas & hapus event Calendar">
                     <i class="fas fa-calendar-xmark"></i>
                    </button>`
@@ -1266,7 +1266,7 @@ window.POS_DRIVER_CUSTOMER = (function () {
         window.POS_API.updateInboxPesanan({
           inboxId: linkedId,
           status: "SELESAI",
-          linkedRefId: (res.data && res.data.tugasId) || ""
+          linkedRefId: (res.data && res.data.tugas && res.data.tugas.tugasId) || (res.data && res.data.tugasId) || ""
         }).catch(() => {});
       }
       showToast(res.pesan || "Tugas pengantaran berhasil dibuat.");
@@ -1499,7 +1499,9 @@ window.POS_DRIVER_CUSTOMER = (function () {
     }
 
     populateAkunKasSelect("verif-akun-cash", "Kas Laci");
-    populateAkunKasSelect("verif-akun-transfer", "Rekening Bunda");
+    const sVerif = getSession();
+    const defaultTrfAkun = sVerif && sVerif.activeCabang === "korpri" ? "Rekening Toko" : "Rekening Bunda";
+    populateAkunKasSelect("verif-akun-transfer", defaultTrfAkun);
 
     document.getElementById("verif-cash").value = String(tugas.bayarCashLapangan || 0);
     document.getElementById("verif-transfer").value = String(tugas.bayarTransferLapangan || 0);
@@ -1609,6 +1611,7 @@ window.POS_DRIVER_CUSTOMER = (function () {
 
     // Amati perpindahan cabang pada <body data-branch="...">
     const bodyObs = new MutationObserver(() => {
+      state.pelangganList = [];
       refreshActivePageIfRelevant();
     });
     bodyObs.observe(document.body, { attributes: true, attributeFilter: ["data-branch"] });
@@ -1658,7 +1661,6 @@ window.POS_DRIVER_CUSTOMER = (function () {
     loadDaftarTugasSupir,
     openMulaiAntarModal,
     openMulaiAntarFromInbox,
-    closeMulaiAntarModal,
     closeMulaiAntarModal,
     onMulaiPelangganPicked,
     addMuatanItem,

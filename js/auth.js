@@ -336,17 +336,20 @@ window.POS_AUTH = (function () {
 
     if (window.POS_RETAIL && typeof window.POS_RETAIL.onContextReady === "function") {
       await window.POS_RETAIL.onContextReady(currentSession);
+      if (window.POS_RETAIL && typeof window.POS_RETAIL.onPageActivated === "function") {
+        window.POS_RETAIL.onPageActivated(targetPage);
+      }
     }
   }
 
   function onRoleSwitch(newRole) {
     if (!currentSession) return;
-    switchContextFromHeader(newRole, currentSession.activeCabang);
+    return switchContextFromHeader(newRole, currentSession.activeCabang);
   }
 
   function onBranchSwitch(newCabang) {
     if (!currentSession) return;
-    switchContextFromHeader(currentSession.activeRole, newCabang);
+    return switchContextFromHeader(currentSession.activeRole, newCabang);
   }
 
   // ==========================================================================
@@ -527,6 +530,9 @@ window.POS_AUTH = (function () {
 
     if (window.POS_RETAIL && typeof window.POS_RETAIL.onContextReady === "function") {
       await window.POS_RETAIL.onContextReady(currentSession);
+    }
+    if (window.POS_REPORT_NOTIF && typeof window.POS_REPORT_NOTIF.startNotifPolling === "function") {
+      window.POS_REPORT_NOTIF.startNotifPolling();
     }
   }
 

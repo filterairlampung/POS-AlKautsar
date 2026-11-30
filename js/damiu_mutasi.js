@@ -23,6 +23,7 @@ window.POS_DAMIU_MUTASI = (function () {
     pelangganList: [],
     barangList: [],
     barangLoadedForBranch: "",
+    pelangganLoadedForBranch: "",
     mutasiList: [],
     mutasiCounts: {
       perluVerifikasiMasuk: 0,
@@ -226,12 +227,17 @@ window.POS_DAMIU_MUTASI = (function () {
 
   async function ensurePelangganList(force = false) {
     const branch = getActiveBranch();
-    if (!branch || branch === "all") return [];
-    if (!force && state.pelangganList.length > 0) return state.pelangganList;
-
+    if (!branch || branch === "all") {
+      state.pelangganList = [];
+      return [];
+    }
+    if (!force && state.pelangganLoadedForBranch === branch && state.pelangganList.length > 0) {
+      return state.pelangganList;
+    }
     const res = await window.POS_API.kelolaPelanggan({ mode: "LIST" });
     if (res && res.sukses && res.data && Array.isArray(res.data.items)) {
       state.pelangganList = res.data.items;
+      state.pelangganLoadedForBranch = branch;
     }
     return state.pelangganList;
   }
@@ -1339,6 +1345,15 @@ window.POS_DAMIU_MUTASI = (function () {
     // Auto-load saat halaman diaktifkan dari sidebar
     observePageActivation("page-damiu", loadDamiuPage);
     observePageActivation("page-mutasi-cabang", loadMutasiCabangPage);
+    const branchObs = new MutationObserver(() => {
+      state.pelangganList = [];
+      state.pelangganLoadedForBranch = "";
+      const pDamiu = $("page-damiu");
+      const pMutasi = $("page-mutasi-cabang");
+      if (pDamiu && pDamiu.classList.contains("active")) loadDamiuPage();
+      if (pMutasi && pMutasi.classList.contains("active")) loadMutasiCabangPage();
+    });
+    branchObs.observe(document.body, { attributes: true, attributeFilter: ["data-branch"] });
   }
 
   if (document.readyState === "loading") {
