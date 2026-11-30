@@ -14,7 +14,7 @@ window.POS_CONFIG = (function () {
     window.location.hostname === "localhost" ||
     window.location.hostname === "127.0.0.1";
 
-  const GAS_WEB_APP_URL_PROD = "https://script.google.com/macros/s/AKfycbznGxMHlmgwmbo_-X1aiL79ILHtktME6q4NXgFfvfdzYterPTc7oktPKgpA1t6XmZtP1w/exec";
+  const GAS_WEB_APP_URL_PROD = "https://script.google.com/macros/s/AKfycbwx4fV8UF4Jh_nHcdgJcwxgiT5i-HjMMwln34lxHYqSNt8lxSYXr5mtga_XlWJZrNmN/exec";
   const GAS_WEB_APP_URL_STAGING =
     "https://script.google.com/macros/s/AKfycbznGxMHlmgwmbo_-X1aiL79ILHtktME6q4NXgFfvfdzYterPTc7oktPKgpA1t6XmZtP1w/exec";
 
@@ -77,13 +77,13 @@ window.POS_CONFIG = (function () {
       { code: "112-PIUTANG", label: "112 - Pelunasan Piutang Pelanggan" },
       { code: "409-PEMASUKAN_LAIN", label: "409 - Pemasukan Lain-lain" },
       { code: "199-MUTASI_CABANG", label: "199 - Mutasi Kas Antar Cabang (Masuk)" },
-      { code: "402-OMZET_DAMIU", label: "402 - Omzet Proyek Pemasangan DAMIU" },
-      { code: "502-BIAYA_PROYEK", label: "502 - Biaya Proyek DAMIU / Jasa Tukang" }
+      { code: "402-OMZET_DAMIU", label: "402 - Omzet Proyek Pemasangan DAMIU" }
     ],
     Pengeluaran: [
       { code: "601-OPERASIONAL", label: "601 - Biaya Operasional Toko (Bensin, Listrik, Makan)" },
       { code: "602-GAJI", label: "602 - Gaji & Uang Harian Karyawan" },
       { code: "501-BELANJA_STOK", label: "501 - Belanja Stok / Bahan Baku" },
+      { code: "502-BIAYA_PROYEK", label: "502 - Biaya Proyek DAMIU / Jasa Tukang" },
       { code: "301-SETORAN_PRIVE", label: "301 - Setoran ke Bunda / Prive" },
       { code: "199-MUTASI_CABANG", label: "199 - Mutasi Kas Antar Cabang (Keluar)" }
     ]
