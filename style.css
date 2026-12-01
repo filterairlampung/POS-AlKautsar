@@ -4697,3 +4697,21 @@ td {
 .btn-tutup-kas-inline:hover { background: #334155; }
 .btn-cetak-pdf-inline { background: #dc2626; }
 .btn-cetak-pdf-inline:hover { background: #b91c1c; }
+/* =====================================================================
+   FIX SAFE AREA iOS (Notch / Dynamic Island / PWA Standalone)
+   ===================================================================== */
+.topbar {
+  height: auto !important;
+  min-height: 56px;
+  padding-top: calc(10px + env(safe-area-inset-top, 0px)) !important;
+  padding-bottom: 10px;
+}
+
+.sidebar-header {
+  padding-top: calc(16px + env(safe-area-inset-top, 0px)) !important;
+}
+
+/* Cegah tombol/bar bawah mentok garis Home Indicator iPhone */
+.keranjang-bar {
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
