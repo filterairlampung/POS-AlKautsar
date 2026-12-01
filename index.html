@@ -602,6 +602,48 @@
           </section>
 
           <!-- ============================================================ -->
+          <!-- PAGE 5B: KELOLA MASTER BARANG (MANAJER, BOS, ADMIN)          -->
+          <!-- ============================================================ -->
+          <section id="page-master-barang" class="page-section">
+            <div class="phase3-header-bar">
+              <div>
+                <h3><i class="fas fa-box-open"></i> Kelola Master Barang</h3>
+                <small>Tambah produk baru, ubah harga jual/kategori, atau nonaktifkan barang. Perubahan jumlah stok tetap melalui <b>Mutasi Stok</b>.</small>
+              </div>
+              <div class="phase3-header-actions">
+                <button type="button" class="btn-aksi-primary" onclick="POS_RETAIL.openMasterBarangModal('')">
+                  <i class="fas fa-plus"></i> Tambah Barang
+                </button>
+                <button type="button" class="btn-secondary-inline" onclick="POS_RETAIL.loadMasterBarangManage()">
+                  <i class="fas fa-rotate"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="filter-bar filter-bar-box">
+              <input
+                type="search"
+                id="mb-search"
+                placeholder="Cari kode atau nama barang..."
+                oninput="POS_RETAIL.renderMasterBarangList()"
+              >
+              <select id="mb-filter-kategori" onchange="POS_RETAIL.renderMasterBarangList()">
+                <option value="">Semua Kategori</option>
+              </select>
+              <select id="mb-filter-status" onchange="POS_RETAIL.renderMasterBarangList()">
+                <option value="AKTIF">Aktif Saja</option>
+                <option value="NONAKTIF">Nonaktif</option>
+                <option value="SEMUA">Semua Status</option>
+                <option value="MODAL_NOL" id="mb-opt-modal-nol" style="display:none;">Modal Belum Diisi (Rp 0)</option>
+              </select>
+            </div>
+
+            <div id="master-barang-list" class="rincian-table-wrapper">
+              <p class="empty-state-text">Memuat daftar Master Barang...</p>
+            </div>
+          </section>
+
+          <!-- ============================================================ -->
           <!-- PAGE 6: RIWAYAT TRANSAKSI, KOLOM UANG & LAPOR BOS (v2.0+v3)  -->
           <!-- ============================================================ -->
           <section id="page-riwayat" class="page-section">
@@ -2325,6 +2367,102 @@
           <button type="button" id="btn-ai-modal-cancel" class="ai-btn ai-btn-secondary">Batal</button>
           <button type="button" id="btn-ai-modal-ok" class="ai-btn ai-btn-primary">Ya, Lanjutkan</button>
         </div>
+      </div>
+    </div>
+
+    <!-- ================================================================== -->
+    <!-- MODAL KELOLA MASTER BARANG (TAMBAH / EDIT + SYNC CABANG SATUNYA)   -->
+    <!-- ================================================================== -->
+    <div id="modal-master-barang" class="modal-overlay no-print">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 id="mb-modal-title"><i class="fas fa-box-open"></i> Tambah Barang Baru</h3>
+          <i class="fas fa-times" onclick="POS_RETAIL.closeMasterBarangModal()"></i>
+        </div>
+
+        <form id="form-master-barang" onsubmit="POS_RETAIL.submitMasterBarangForm(event)">
+          <input type="hidden" id="mb-mode" value="create">
+
+          <div class="grid-2-inputs">
+            <div class="input-group">
+              <label for="mb-id">ID Barang</label>
+              <input type="text" id="mb-id" placeholder="Otomatis (mis. BRG-105)" required>
+            </div>
+            <div class="input-group">
+              <label for="mb-satuan">Satuan</label>
+              <input type="text" id="mb-satuan" list="datalist-satuan-barang" value="Pcs" required>
+              <datalist id="datalist-satuan-barang"></datalist>
+            </div>
+          </div>
+
+          <div class="input-group">
+            <label for="mb-nama">Nama Barang *</label>
+            <input type="text" id="mb-nama" placeholder="Contoh: Housing 10 Inch Drat 3/4" required>
+          </div>
+
+          <div class="input-group">
+            <label for="mb-kategori">Kategori</label>
+            <input type="text" id="mb-kategori" list="datalist-kategori-barang" placeholder="Pilih atau ketik kategori baru" required>
+            <datalist id="datalist-kategori-barang"></datalist>
+          </div>
+
+          <div class="grid-2-inputs">
+            <!-- Field Harga Modal: disembunyikan & dinonaktifkan untuk Manajer (dan di-strip di server) -->
+            <div class="input-group" id="mb-field-modal-wrap">
+              <label for="mb-harga-modal">Harga Modal / HPP (Rp)</label>
+              <input type="number" id="mb-harga-modal" min="0" step="1" value="0">
+            </div>
+            <div class="input-group">
+              <label for="mb-harga-jual">Harga Jual (Rp) *</label>
+              <input type="number" id="mb-harga-jual" min="0" step="1" value="0" required>
+            </div>
+          </div>
+
+          <div class="grid-2-inputs">
+            <div class="input-group" id="mb-field-stok-awal-wrap">
+              <label for="mb-stok-awal">Stok Awal</label>
+              <input type="number" id="mb-stok-awal" min="0" step="1" value="0">
+            </div>
+            <div class="input-group">
+              <label for="mb-stok-min">Batas Stok Minimum</label>
+              <input type="number" id="mb-stok-min" min="0" step="1" value="10" required>
+            </div>
+          </div>
+
+          <!-- Info Stok Read-Only saat Mode Edit -->
+          <div id="mb-edit-stok-info" class="info-banner-blue" style="display:none; margin-bottom:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%;">
+              <span>Stok saat ini: <strong id="mb-edit-stok-val">0</strong> (ubah via Mutasi Stok)</span>
+              <button type="button" class="btn-aksi" onclick="POS_RETAIL.goToMutasiFromMaster()">
+                <i class="fas fa-boxes-stacked"></i> Mutasi Stok
+              </button>
+            </div>
+          </div>
+
+          <!-- Opsi Centang Lintas Cabang (Hanya saat Tambah Barang Baru; boleh dipakai Manajer/Bos/Admin) -->
+          <div id="mb-field-sync-cabang-wrap" class="ngampas-toggle-box" style="margin-bottom:14px;">
+            <label class="checkbox-ngampas-label">
+              <input type="checkbox" id="mb-sync-cabang-lain" checked>
+              <strong id="mb-sync-cabang-label">Sekalian daftarkan ke cabang satunya (Stok Awal 0)</strong>
+            </label>
+            <small>Menjaga ID &amp; Nama barang seragam antara Korpri dan Pringsewu agar Mutasi Antar Cabang selalu cocok.</small>
+          </div>
+
+          <div class="modal-footer-split">
+            <button
+              type="button"
+              id="btn-mb-toggle-aktif"
+              class="btn-mini-danger"
+              style="display:none;"
+              onclick="POS_RETAIL.toggleStatusMasterBarang()"
+            >
+              <i class="fas fa-ban"></i> Nonaktifkan
+            </button>
+            <button type="submit" id="btn-mb-simpan" class="btn-simpan-trx">
+              <i class="fas fa-floppy-disk"></i> Simpan Barang
+            </button>
+          </div>
+        </form>
       </div>
     </div>
 

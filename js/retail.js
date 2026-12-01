@@ -44,7 +44,13 @@ window.POS_RETAIL = (function () {
     localSessionTrx: [],
     localSessionKas: [],
     voidTarget: null, // { type: 'trx' | 'kas', id, label, nominal, tanggal }
-    pendingInboxDraft: null // Draft aktif dari Inbox Smart Paste WA
+    pendingInboxDraft: null, // Draft aktif dari Inbox Smart Paste WA
+    masterBarangList: [],
+    masterBarangBolehModal: false,
+    masterBarangNextId: "",
+    masterBarangKategoris: [],
+    masterBarangSatuans: [],
+    isSubmittingMasterBarang: false
   };
 
   // ==========================================================================
@@ -300,6 +306,8 @@ window.POS_RETAIL = (function () {
       loadRiwayatOperasional();
     } else if (pageId === "page-pengaturan-struk") {
       fillPengaturanForm();
+    } else if (pageId === "page-master-barang") {
+      loadMasterBarangManage();
     }
   }
 
@@ -2314,6 +2322,337 @@ async function loadKolomUangArusKas() {
   }
 
   // ==========================================================================
+  // 10. KELOLA MASTER BARANG (MANAJER, BOS, ADMIN)
+  // ==========================================================================
+
+  function isBosOrAdminRole() {
+    const sess = window.POS_AUTH.getSession();
+    return Boolean(sess && (sess.activeRole === "Admin" || sess.activeRole === "Bos"));
+  }
+
+  async function loadMasterBarangManage() {
+    const container = document.getElementById("master-barang-list");
+    if (!isOperationalBranch()) {
+      if (container) {
+        container.innerHTML =
+          '<p class="empty-state-text">Pilih cabang Korpri atau Pringsewu untuk mengelola Master Barang.</p>';
+      }
+      return;
+    }
+
+    if (container) {
+      container.innerHTML =
+        '<p class="empty-state-text"><i class="fas fa-spinner fa-spin"></i> Memuat Master Barang...</p>';
+    }
+
+    const res = await window.POS_API.getMasterBarangManage();
+    if (!res.sukses || !res.data) {
+      if (container) {
+        container.innerHTML = `<p class="empty-state-text">${escapeHtml(
+          res.pesan || "Gagal memuat Master Barang."
+        )}</p>`;
+      }
+      return;
+    }
+
+    state.masterBarangList = Array.isArray(res.data.items) ? res.data.items : [];
+    state.masterBarangBolehModal = Boolean(res.data.bolehLihatModal) && isBosOrAdminRole();
+    state.masterBarangNextId = res.data.suggestedNextId || "";
+    state.masterBarangKategoris = Array.isArray(res.data.kategoriList) ? res.data.kategoriList : [];
+    state.masterBarangSatuans = Array.isArray(res.data.satuanList) ? res.data.satuanList : ["Pcs"];
+
+    // Tampilkan opsi filter "Modal Rp 0" hanya untuk Bos & Admin
+    const optModalNol = document.getElementById("mb-opt-modal-nol");
+    if (optModalNol) {
+      optModalNol.style.display = state.masterBarangBolehModal ? "" : "none";
+    }
+    const statusFilterEl = document.getElementById("mb-filter-status");
+    if (!state.masterBarangBolehModal && statusFilterEl && statusFilterEl.value === "MODAL_NOL") {
+      statusFilterEl.value = "AKTIF";
+    }
+
+    // Isi dropdown filter kategori & datalist form
+    const katFilter = document.getElementById("mb-filter-kategori");
+    if (katFilter) {
+      const prevVal = katFilter.value;
+      katFilter.innerHTML =
+        '<option value="">Semua Kategori</option>' +
+        state.masterBarangKategoris
+          .map((k) => `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`)
+          .join("");
+      katFilter.value = prevVal;
+    }
+
+    const dlKat = document.getElementById("datalist-kategori-barang");
+    if (dlKat) {
+      dlKat.innerHTML = state.masterBarangKategoris
+        .map((k) => `<option value="${escapeHtml(k)}"></option>`)
+        .join("");
+    }
+
+    const dlSat = document.getElementById("datalist-satuan-barang");
+    if (dlSat) {
+      dlSat.innerHTML = state.masterBarangSatuans
+        .map((s) => `<option value="${escapeHtml(s)}"></option>`)
+        .join("");
+    }
+
+    renderMasterBarangList();
+  }
+
+  function renderMasterBarangList() {
+    const container = document.getElementById("master-barang-list");
+    if (!container) return;
+
+    const q = String((document.getElementById("mb-search") || {}).value || "")
+      .trim()
+      .toLowerCase();
+    const filterKat = String((document.getElementById("mb-filter-kategori") || {}).value || "");
+    const filterStatus = String((document.getElementById("mb-filter-status") || {}).value || "AKTIF");
+    const showModalCol = state.masterBarangBolehModal;
+
+    const filtered = state.masterBarangList.filter((it) => {
+      if (filterStatus === "AKTIF" && !it.statusAktif) return false;
+      if (filterStatus === "NONAKTIF" && it.statusAktif) return false;
+      if (filterStatus === "MODAL_NOL" && (!it.statusAktif || Number(it.hargaModal || 0) > 0)) {
+        return false;
+      }
+      if (filterKat && it.kategori !== filterKat) return false;
+      if (q) {
+        const hay = `${it.id} ${it.nama} ${it.kategori}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      container.innerHTML = '<p class="empty-state-text">Tidak ada barang yang cocok dengan filter.</p>';
+      return;
+    }
+
+    const rowsHtml = filtered
+      .map((it) => {
+        const statusBadge = it.statusAktif
+          ? '<span class="badge lunas">Aktif</span>'
+          : '<span class="badge hutang">Nonaktif</span>';
+
+        const modalWarn =
+          showModalCol && Number(it.hargaModal || 0) <= 0
+            ? ' <span class="badge hutang" style="font-size:10px;">Modal Rp 0</span>'
+            : "";
+
+        const modalTd = showModalCol
+          ? `<td style="text-align:right; color:#475569;">${formatRupiah(it.hargaModal || 0)}</td>`
+          : "";
+
+        const stokColor =
+          Number(it.stok) <= 0 ? "#dc2626" : Number(it.stok) <= Number(it.stokMinimum || 10) ? "#d97706" : "#15803d";
+
+        return `
+          <tr>
+            <td>
+              <strong>${escapeHtml(it.nama)}</strong>${modalWarn}
+              <div style="font-size:11px; color:#64748b;">${escapeHtml(it.id)} &bull; ${escapeHtml(it.kategori || "Umum")} &bull; ${statusBadge}</div>
+            </td>
+            ${modalTd}
+            <td style="text-align:right; font-weight:700;">${formatRupiah(it.hargaJual)}</td>
+            <td style="text-align:right; font-weight:700; color:${stokColor};">
+              ${it.stok} ${escapeHtml(it.satuan || "Pcs")}
+              <div style="font-size:10px; color:#94a3b8;">Min. ${it.stokMinimum || 10}</div>
+            </td>
+            <td style="text-align:center; white-space:nowrap;">
+              <button type="button" class="btn-aksi" onclick="POS_RETAIL.openMasterBarangModal('${escapeHtml(it.id)}')">
+                <i class="fas fa-pen"></i> Edit
+              </button>
+            </td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    container.innerHTML = `
+      <table>
+        <thead>
+          <tr>
+            <th>Barang</th>
+            ${showModalCol ? '<th style="text-align:right;">Harga Modal</th>' : ""}
+            <th style="text-align:right;">Harga Jual</th>
+            <th style="text-align:right;">Stok</th>
+            <th style="text-align:center;">Aksi</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    `;
+  }
+
+  function openMasterBarangModal(idBarang) {
+    if (!ensureOperationalBranch("mengelola Master Barang")) return;
+
+    const isEdit = Boolean(idBarang);
+    const item = isEdit ? state.masterBarangList.find((x) => x.id === idBarang) : null;
+    if (isEdit && !item) return;
+
+    const showModal = state.masterBarangBolehModal && isBosOrAdminRole();
+    const cabangLainLabel = state.cabang === "korpri" ? "Pringsewu" : "Korpri";
+
+    document.getElementById("mb-mode").value = isEdit ? "edit" : "create";
+    document.getElementById("mb-modal-title").innerHTML = isEdit
+      ? `<i class="fas fa-pen"></i> Edit Barang (${escapeHtml(item.id)})`
+      : '<i class="fas fa-plus"></i> Tambah Barang Baru';
+
+    const idEl = document.getElementById("mb-id");
+    idEl.value = isEdit ? item.id : state.masterBarangNextId || "";
+    idEl.readOnly = isEdit;
+    idEl.style.backgroundColor = isEdit ? "#f1f5f9" : "";
+
+    document.getElementById("mb-nama").value = isEdit ? item.nama : "";
+    document.getElementById("mb-kategori").value = isEdit ? item.kategori : "";
+    document.getElementById("mb-satuan").value = isEdit ? item.satuan : "Pcs";
+    document.getElementById("mb-harga-jual").value = isEdit ? item.hargaJual : 0;
+    document.getElementById("mb-stok-min").value = isEdit ? item.stokMinimum : 10;
+
+    // Field Harga Modal: hanya tampil untuk Bos & Admin
+    const modalWrap = document.getElementById("mb-field-modal-wrap");
+    const modalInput = document.getElementById("mb-harga-modal");
+    if (modalWrap && modalInput) {
+      modalWrap.style.display = showModal ? "" : "none";
+      modalInput.disabled = !showModal;
+      modalInput.value = showModal ? (isEdit ? Number(item.hargaModal || 0) : 0) : "";
+    }
+
+    // Field Stok Awal vs Info Stok Read-Only
+    const stokAwalWrap = document.getElementById("mb-field-stok-awal-wrap");
+    const stokEditInfo = document.getElementById("mb-edit-stok-info");
+    if (stokAwalWrap) stokAwalWrap.style.display = isEdit ? "none" : "";
+    if (!isEdit) document.getElementById("mb-stok-awal").value = 0;
+    if (stokEditInfo) {
+      stokEditInfo.style.display = isEdit ? "flex" : "none";
+      if (isEdit) {
+        document.getElementById("mb-edit-stok-val").textContent = `${item.stok} ${item.satuan || "Pcs"}`;
+      }
+    }
+
+    // Checkbox Sinkron Cabang Satunya (tampil hanya saat Tambah Baru)
+    const syncWrap = document.getElementById("mb-field-sync-cabang-wrap");
+    const syncCb = document.getElementById("mb-sync-cabang-lain");
+    const syncLbl = document.getElementById("mb-sync-cabang-label");
+    if (syncWrap) syncWrap.style.display = isEdit ? "none" : "";
+    if (syncCb) syncCb.checked = true;
+    if (syncLbl) syncLbl.textContent = `Sekalian daftarkan ke cabang ${cabangLainLabel} (Stok Awal 0)`;
+
+    // Tombol Nonaktifkan / Aktifkan Kembali (hanya saat Edit)
+    const toggleBtn = document.getElementById("btn-mb-toggle-aktif");
+    if (toggleBtn) {
+      toggleBtn.style.display = isEdit ? "inline-flex" : "none";
+      if (isEdit) {
+        toggleBtn.innerHTML = item.statusAktif
+          ? '<i class="fas fa-ban"></i> Nonaktifkan'
+          : '<i class="fas fa-rotate-left"></i> Aktifkan Kembali';
+      }
+    }
+
+    const modal = document.getElementById("modal-master-barang");
+    if (modal) modal.classList.add("open");
+  }
+
+  function closeMasterBarangModal() {
+    const modal = document.getElementById("modal-master-barang");
+    if (modal) modal.classList.remove("open");
+  }
+
+  function goToMutasiFromMaster() {
+    const idBrg = String((document.getElementById("mb-id") || {}).value || "").trim();
+    closeMasterBarangModal();
+    window.POS_AUTH.navigateTo("page-mutasi-stok");
+    setTimeout(() => {
+      const sel = document.getElementById("mutasi-barang-select");
+      if (sel && idBrg) sel.value = idBrg;
+    }, 100);
+  }
+
+  async function submitMasterBarangForm(event) {
+    event.preventDefault();
+    if (state.isSubmittingMasterBarang) return;
+    if (!ensureOperationalBranch("menyimpan Master Barang")) return;
+
+    const mode = (document.getElementById("mb-mode") || {}).value || "create";
+    const idBarang = String((document.getElementById("mb-id") || {}).value || "").trim().toUpperCase();
+    const namaBarang = String((document.getElementById("mb-nama") || {}).value || "").trim();
+    const kategori = String((document.getElementById("mb-kategori") || {}).value || "Umum").trim();
+    const satuan = String((document.getElementById("mb-satuan") || {}).value || "Pcs").trim();
+    const hargaJual = Math.max(0, parseInt((document.getElementById("mb-harga-jual") || {}).value, 10) || 0);
+    const stokMinimum = Math.max(0, parseInt((document.getElementById("mb-stok-min") || {}).value, 10) || 0);
+
+    const payload = { idBarang, namaBarang, kategori, satuan, hargaJual, stokMinimum };
+
+    if (state.masterBarangBolehModal && isBosOrAdminRole()) {
+      payload.hargaModal = Math.max(
+        0,
+        parseInt((document.getElementById("mb-harga-modal") || {}).value, 10) || 0
+      );
+    }
+
+    if (mode === "create") {
+      payload.stokAwal = Math.max(0, parseInt((document.getElementById("mb-stok-awal") || {}).value, 10) || 0);
+      payload.daftarkanCabangLain = Boolean((document.getElementById("mb-sync-cabang-lain") || {}).checked);
+    }
+
+    const btn = document.getElementById("btn-mb-simpan");
+    state.isSubmittingMasterBarang = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...';
+    }
+
+    const res =
+      mode === "create"
+        ? await window.POS_API.tambahMasterBarang(payload)
+        : await window.POS_API.updateMasterBarang(payload);
+
+    state.isSubmittingMasterBarang = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fas fa-floppy-disk"></i> Simpan Barang';
+    }
+
+    if (!res.sukses) {
+      window.POS_AUTH.showToast(res.pesan || "Gagal menyimpan Master Barang.", "error");
+      return;
+    }
+
+    closeMasterBarangModal();
+    window.POS_AUTH.showToast(res.pesan || "Master Barang berhasil disimpan!", "success");
+
+    await Promise.all([loadMasterBarangManage(), loadBootstrap()]);
+  }
+
+  async function toggleStatusMasterBarang() {
+    const idBarang = String((document.getElementById("mb-id") || {}).value || "").trim();
+    const item = state.masterBarangList.find((x) => x.id === idBarang);
+    if (!item) return;
+
+    const nextAktif = !item.statusAktif;
+    const aksiLabel = nextAktif ? "mengaktifkan kembali" : "menonaktifkan";
+    if (!window.confirm(`Yakin ingin ${aksiLabel} barang "${item.nama}" (${item.id})?`)) return;
+
+    const res = await window.POS_API.updateMasterBarang({
+      idBarang: item.id,
+      statusAktif: nextAktif,
+      reason: nextAktif ? "Aktifkan kembali barang" : "Nonaktifkan barang dari katalog kasir"
+    });
+
+    if (!res.sukses) {
+      window.POS_AUTH.showToast(res.pesan || "Gagal mengubah status barang.", "error");
+      return;
+    }
+
+    closeMasterBarangModal();
+    window.POS_AUTH.showToast(res.pesan || "Status barang diperbarui.", "success");
+    await Promise.all([loadMasterBarangManage(), loadBootstrap()]);
+  }
+
+  // ==========================================================================
   // EKSPOR API PUBLIK POS_RETAIL (TERMASUK ALIAS LIFECYCLE)
   // ==========================================================================
   return {
@@ -2376,6 +2715,15 @@ async function loadKolomUangArusKas() {
     generateLaporanKasirPdf,
 
     // Pengaturan Struk
-    submitPengaturanStruk
+    submitPengaturanStruk,
+
+    // Kelola Master Barang
+    loadMasterBarangManage,
+    renderMasterBarangList,
+    openMasterBarangModal,
+    closeMasterBarangModal,
+    goToMutasiFromMaster,
+    submitMasterBarangForm,
+    toggleStatusMasterBarang
   };
 })();

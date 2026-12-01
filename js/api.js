@@ -238,6 +238,20 @@ window.POS_API = (function () {
     return request("simpanPengaturanToko", payload);
   }
 
+  function getMasterBarangManage() {
+    return request("getMasterBarangManage", {});
+  }
+
+  function tambahMasterBarang(payload, clientRequestId) {
+    return request("tambahMasterBarang", payload, {
+      clientRequestId: clientRequestId || generateClientRequestId("MBR")
+    });
+  }
+
+  function updateMasterBarang(payload) {
+    return request("updateMasterBarang", payload);
+  }
+
   // ==========================================================================
   // WRAPPER TAMBAHAN FASE 3 (SUPIR, PELANGGAN, PIUTANG & CALENDAR)
   // ==========================================================================
@@ -496,6 +510,9 @@ window.POS_API = (function () {
     parseSmartPasteWA,
     getInboxPesanan,
     updateInboxPesanan,
+    getMasterBarangManage,
+    tambahMasterBarang,
+    updateMasterBarang,
     konversiInboxKeDraft
   };
 })();

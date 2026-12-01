@@ -142,6 +142,16 @@ window.POS_CONFIG = (function () {
       requireOperationalBranch: true
     },
     {
+      id: "page-master-barang",
+      label: "Master Barang",
+      icon: "fa-box-open",
+      group: "Operasional Ritel",
+      roles: ["Manajer", "Bos", "Admin"],
+      phase: 2,
+      implemented: true,
+      requireOperationalBranch: true
+    },
+    {
       id: "page-riwayat",
       label: "Riwayat Transaksi",
       icon: "fa-clock-rotate-left",
