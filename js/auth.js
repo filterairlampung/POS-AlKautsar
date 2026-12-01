@@ -630,13 +630,98 @@ window.POS_AUTH = (function () {
   }
 
   function initPwaAndIosBanner() {
-    // 1. Registrasi Service Worker v3.0
+    // 1. Registrasi Service Worker v3.0 + Deteksi Update Otomatis
     if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js").catch((err) => {
+      let swRefreshing = false;
+
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (swRefreshing) return;
+        swRefreshing = true;
+        window.location.reload();
+      });
+
+      const showSwUpdateBanner = (worker) => {
+        if (!worker || document.getElementById("sw-update-banner")) return;
+
+        const banner = document.createElement("div");
+        banner.id = "sw-update-banner";
+        banner.className = "no-print";
+        banner.style.cssText = [
+          "position:fixed",
+          "bottom:calc(16px + env(safe-area-inset-bottom, 0px))",
+          "left:50%",
+          "transform:translateX(-50%)",
+          "z-index:99999",
+          "background:#0f172a",
+          "color:#ffffff",
+          "padding:12px 14px",
+          "border-radius:12px",
+          "box-shadow:0 8px 24px rgba(0,0,0,0.28)",
+          "display:flex",
+          "align-items:center",
+          "gap:10px",
+          "max-width:94vw",
+          "font-family:Poppins,sans-serif",
+          "font-size:13px"
+        ].join(";");
+
+        banner.innerHTML = `
+          <span style="line-height:1.35;"><b>Update POS tersedia!</b> Perbarui setelah transaksi selesai.</span>
+          <button type="button" id="btn-sw-update-now" style="
+            background:#16a34a;color:#fff;border:none;padding:7px 12px;
+            border-radius:8px;font-weight:600;cursor:pointer;white-space:nowrap;
+          ">Perbarui</button>
+          <button type="button" id="btn-sw-update-later" style="
+            background:transparent;color:#cbd5e1;border:1px solid #475569;padding:6px 9px;
+            border-radius:8px;font-size:12px;cursor:pointer;white-space:nowrap;
+          ">Nanti</button>
+        `;
+
+        document.body.appendChild(banner);
+
+        document.getElementById("btn-sw-update-now").addEventListener("click", () => {
+          banner.querySelector("span").textContent = "Memperbarui aplikasi...";
+          document.getElementById("btn-sw-update-now").disabled = true;
+          worker.postMessage({ type: "SKIP_WAITING" });
+        });
+
+        document.getElementById("btn-sw-update-later").addEventListener("click", () => {
+          banner.remove();
+        });
+      };
+
+      const registerSw = () => {
+        navigator.serviceWorker.register("./sw.js").then((reg) => {
+          if (reg.waiting) {
+            showSwUpdateBanner(reg.waiting);
+          }
+
+          reg.addEventListener("updatefound", () => {
+            const newWorker = reg.installing;
+            if (!newWorker) return;
+            newWorker.addEventListener("statechange", () => {
+              if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
+                showSwUpdateBanner(newWorker);
+              }
+            });
+          });
+
+          // Cek update otomatis setiap kali aplikasi dibuka kembali dari background
+          document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") {
+              reg.update().catch(() => {});
+            }
+          });
+        }).catch((err) => {
           console.warn("SW registrasi gagal:", err);
         });
-      });
+      };
+
+      if (document.readyState === "complete") {
+        registerSw();
+      } else {
+        window.addEventListener("load", registerSw);
+      }
     }
 
     // 2. Tangkap event install PWA Android / Desktop Chrome

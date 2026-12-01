@@ -5,7 +5,7 @@
  * ============================================================================
  */
 
-const CACHE_NAME = "pos-alkautsar-v3.0.3-prod";
+const CACHE_NAME = "pos-alkautsar-v3.0.4-prod";
 
 const STATIC_ASSETS = [
   "./",
@@ -36,7 +36,14 @@ self.addEventListener("install", (event) => {
       );
     })
   );
-  self.skipWaiting();
+  // Sengaja tidak memanggil self.skipWaiting() di sini agar kasir tidak ter-reload paksa
+});
+
+// Aktifkan versi baru HANYA setelah user menekan tombol "Perbarui"
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener("activate", (event) => {
