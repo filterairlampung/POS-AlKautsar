@@ -12,6 +12,7 @@ window.POS_AUTH = (function () {
   let pendingLoginSession = null;
   let activePageId = "page-home";
   let deferredInstallPrompt = null;
+  let swRegistrationRef = null;
   let toastTimer = null;
 
   // ==========================================================================
@@ -691,30 +692,39 @@ window.POS_AUTH = (function () {
       };
 
       const registerSw = () => {
-        navigator.serviceWorker.register("./sw.js").then((reg) => {
-          if (reg.waiting) {
-            showSwUpdateBanner(reg.waiting);
-          }
+        navigator.serviceWorker
+          .register("./sw.js", { updateViaCache: "none" })
+          .then((reg) => {
+            swRegistrationRef = reg;
+            reg.update().catch(() => {});
 
-          reg.addEventListener("updatefound", () => {
-            const newWorker = reg.installing;
-            if (!newWorker) return;
-            newWorker.addEventListener("statechange", () => {
-              if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
-                showSwUpdateBanner(newWorker);
-              }
-            });
-          });
-
-          // Cek update otomatis setiap kali aplikasi dibuka kembali dari background
-          document.addEventListener("visibilitychange", () => {
-            if (document.visibilityState === "visible") {
-              reg.update().catch(() => {});
+            if (reg.waiting) {
+              showSwUpdateBanner(reg.waiting);
             }
+
+            reg.addEventListener("updatefound", () => {
+              const newWorker = reg.installing;
+              if (!newWorker) return;
+              newWorker.addEventListener("statechange", () => {
+                if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
+                  showSwUpdateBanner(newWorker);
+                }
+              });
+            });
+
+            // Cek update setiap kali aplikasi kembali fokus / dibuka dari background (Android & iOS)
+            const triggerUpdateCheck = () => {
+              if (document.visibilityState === "visible") {
+                reg.update().catch(() => {});
+              }
+            };
+            document.addEventListener("visibilitychange", triggerUpdateCheck);
+            window.addEventListener("focus", () => reg.update().catch(() => {}));
+            window.addEventListener("pageshow", () => reg.update().catch(() => {}));
+          })
+          .catch((err) => {
+            console.warn("SW registrasi gagal:", err);
           });
-        }).catch((err) => {
-          console.warn("SW registrasi gagal:", err);
-        });
       };
 
       if (document.readyState === "complete") {
@@ -786,6 +796,12 @@ window.POS_AUTH = (function () {
     }
   }
 
+  function checkForAppUpdate() {
+    if (swRegistrationRef && typeof swRegistrationRef.update === "function") {
+      swRegistrationRef.update().catch(() => {});
+    }
+  }
+
   document.addEventListener("DOMContentLoaded", init);
 
   return {
@@ -807,6 +823,7 @@ window.POS_AUTH = (function () {
     isIosDevice,
     isStandalonePwa,
     dismissIosBanner,
-    triggerInstallPwa
+    triggerInstallPwa,
+    checkForAppUpdate
   };
 })();

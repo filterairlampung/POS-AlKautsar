@@ -5,7 +5,7 @@
  * ============================================================================
  */
 
-const CACHE_NAME = "pos-alkautsar-v3.0.4-prod";
+const CACHE_NAME = "pos-alkautsar-v3.0.6-prod";
 
 const STATIC_ASSETS = [
   "./",
@@ -89,8 +89,26 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 3. Untuk aset lokal (CSS, JS, ikon): Stale-While-Revalidate
+  // 3. Untuk aset lokal (CSS, JS, manifest): Network-First agar update langsung masuk saat online
   if (url.origin === self.location.origin) {
+    const isCodeAsset = /\.(js|css|json)$/i.test(url.pathname);
+
+    if (isCodeAsset) {
+      event.respondWith(
+        fetch(req, { cache: "no-cache" })
+          .then((networkRes) => {
+            if (networkRes && networkRes.status === 200) {
+              const clone = networkRes.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+            }
+            return networkRes;
+          })
+          .catch(() => caches.match(req))
+      );
+      return;
+    }
+
+    // Untuk ikon & gambar lokal: Stale-While-Revalidate
     event.respondWith(
       caches.match(req).then((cachedRes) => {
         const fetchPromise = fetch(req)

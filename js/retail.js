@@ -312,6 +312,9 @@ window.POS_RETAIL = (function () {
   }
 
   async function refreshCurrentBranch() {
+    if (window.POS_AUTH && typeof window.POS_AUTH.checkForAppUpdate === "function") {
+      window.POS_AUTH.checkForAppUpdate();
+    }
     const btn = document.getElementById("btn-topbar-refresh");
     if (btn) {
       btn.disabled = true;
