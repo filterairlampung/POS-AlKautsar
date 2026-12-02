@@ -212,6 +212,12 @@ window.POS_API = (function () {
     return request("voidArusKas", { idKas, reason });
   }
 
+  function pindahKasInternal(payload, clientRequestId) {
+    return request("pindahKasInternal", payload, {
+      clientRequestId: clientRequestId || generateClientRequestId("PKI")
+    });
+  }
+
   function simpanMutasiStok(payload, clientRequestId) {
     return request("simpanMutasiStok", payload, {
       clientRequestId: clientRequestId || generateClientRequestId("STK")
@@ -472,6 +478,7 @@ window.POS_API = (function () {
     voidTransaksi,
     simpanArusKas,
     voidArusKas,
+    pindahKasInternal,
     simpanMutasiStok,
     tutupKas,
     getRiwayatOperasional,
@@ -513,6 +520,7 @@ window.POS_API = (function () {
     getMasterBarangManage,
     tambahMasterBarang,
     updateMasterBarang,
-    konversiInboxKeDraft
+    konversiInboxKeDraft,
+    pindahKasInternal
   };
 })();

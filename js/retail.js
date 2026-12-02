@@ -33,6 +33,7 @@ window.POS_RETAIL = (function () {
     activeCheckoutReqId: "",
     isSubmittingTrx: false,
     isSubmittingKas: false,
+    isSubmittingPindahKas: false,
     isSubmittingMutasi: false,
     mutasiBatch: [], // [{ idBarang, namaBarang, qtyPcs, infoSatuan, keterangan }]
     riwayatTab: "trx",
@@ -1395,6 +1396,67 @@ async function loadKolomUangArusKas() {
     
   }
 
+  async function submitPindahKasInternal(event) {
+    event.preventDefault();
+    if (state.isSubmittingPindahKas) return;
+    if (!ensureOperationalBranch("memindahkan kas internal")) return;
+
+    const nominal = Math.max(
+      0,
+      parseInt((document.getElementById("pindah-kas-nominal") || {}).value, 10) || 0
+    );
+    const tanggalIso = (document.getElementById("pindah-kas-tanggal") || {}).value || "";
+    const keterangan = String((document.getElementById("pindah-kas-keterangan") || {}).value || "").trim();
+
+    if (nominal <= 0) {
+      window.POS_AUTH.showToast("Nominal pindah kas harus lebih dari Rp 0.", "error");
+      return;
+    }
+
+    const tglLabel = tanggalIso ? isoToDmy(tanggalIso) : "Hari Ini (WIB)";
+    const konfirm = window.confirm(
+      `Konfirmasi Pindah Kas Internal (${state.cabang.toUpperCase()}):\n\n` +
+        `Dari: Kas Laci\n` +
+        `Ke: Rekening Toko\n` +
+        `Nominal: ${formatRupiah(nominal)}\n` +
+        `Tanggal: ${tglLabel}\n\n` +
+        `Lanjutkan pencatatan?`
+    );
+    if (!konfirm) return;
+
+    const btn = document.getElementById("btn-pindah-kas");
+    state.isSubmittingPindahKas = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Memproses...';
+    }
+
+    const res = await window.POS_API.pindahKasInternal(
+      {
+        nominal,
+        keterangan,
+        tanggalCustom: tanggalIso ? isoToDmy(tanggalIso) : ""
+      },
+      window.POS_API.generateClientRequestId("PKI")
+    );
+
+    state.isSubmittingPindahKas = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fas fa-paper-plane"></i> Pindahkan ke Rekening Toko';
+    }
+
+    if (!res.sukses || !res.data) {
+      window.POS_AUTH.showToast(res.pesan || "Gagal memproses pindah kas internal.", "error");
+      return;
+    }
+
+    const form = document.getElementById("form-pindah-kas");
+    if (form) form.reset();
+
+    window.POS_AUTH.showToast(res.pesan || "Pindah kas internal berhasil dicatat!", "success");
+  }
+
   async function submitTutupKas(event) {
     event.preventDefault();
     if (!ensureOperationalBranch("melakukan tutup kas")) return;
@@ -1898,6 +1960,13 @@ async function loadKolomUangArusKas() {
       if (String(k.kodeCoa || "").toUpperCase() === "401-PENJUALAN" && String(k.refId || "").startsWith("TRX")) {
         return;
       }
+      // Tampilkan Pindah Kas Internal 1 baris saja di PDF (sisi Kas Laci -> Rekening Toko) agar tidak terlihat ganda
+      if (
+        String(k.kodeCoa || "").toUpperCase() === "101-PINDAH_KAS" &&
+        String(k.kategori || "").toLowerCase() === "pemasukan"
+      ) {
+        return;
+      }
       const isMasuk = String(k.kategori || "").toLowerCase() === "pemasukan" || String(k.kategori || "").toLowerCase() === "saldo awal";
       const nom = k.nominal !== undefined ? k.nominal : isMasuk ? k.kasMasuk : k.kasKeluar;
       tableRows.push([
@@ -2238,11 +2307,15 @@ async function loadKolomUangArusKas() {
         if (t.idTrx === state.voidTarget.id) t.isVoid = true;
       });
     } else {
+      const voidedIds =
+        res.data && Array.isArray(res.data.voidedIds)
+          ? res.data.voidedIds
+          : [state.voidTarget.id];
       state.riwayatKas.forEach((k) => {
-        if (k.idKas === state.voidTarget.id) k.isVoid = true;
+        if (voidedIds.includes(k.idKas)) k.isVoid = true;
       });
       state.localSessionKas.forEach((k) => {
-        if (k.idKas === state.voidTarget.id) k.isVoid = true;
+        if (voidedIds.includes(k.idKas)) k.isVoid = true;
       });
     }
 
@@ -2696,6 +2769,7 @@ async function loadKolomUangArusKas() {
     loadKolomUangArusKas,
     renderKolomUangArusKas,
     submitArusKas,
+    submitPindahKasInternal,
     submitTutupKas,
 
     // Mutasi Stok
