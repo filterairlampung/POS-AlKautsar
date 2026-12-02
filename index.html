@@ -554,12 +554,12 @@
           </section>
 
           <!-- ============================================================ -->
-          <!-- PAGE 5: MUTASI STOK (MASUK / KELUAR BATCH)                   -->
+          <!-- PAGE 5: Stok Masuk / Keluar (MASUK / KELUAR BATCH)                   -->
           <!-- ============================================================ -->
           <section id="page-mutasi-stok" class="page-section">
             <div class="form-card form-card-wide">
               <div class="restock-header-bar">
-                <h3><i class="fas fa-boxes-stacked"></i> Mutasi Stok Barang</h3>
+                <h3><i class="fas fa-boxes-stacked"></i> Stok Masuk / Keluar</h3>
                 <span class="badge stok">Mode Batch</span>
               </div>
 
@@ -589,6 +589,26 @@
                     <input type="text" id="mutasi-ket-global" placeholder="Contoh: Kiriman Supplier / Barang Rusak">
                   </div>
                 </div>
+              </div>
+
+              <!-- Banner Peringatan Kuning saat memilih Barang Keluar -->
+              <div
+                id="mutasi-keluar-warning"
+                class="info-banner-yellow"
+                style="display: none; margin: 12px 0; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;"
+              >
+                <div style="flex: 1; min-width: 220px;">
+                  <i class="fas fa-triangle-exclamation"></i>
+                  <b>Perhatian:</b> Menu <b>Barang Keluar</b> ini hanya untuk barang rusak, hilang, atau pemakaian internal toko. Jika tujuannya <b>kirim barang ke cabang Korpri / Pringsewu</b>, gunakan <b>Mutasi Antar Cabang</b> agar stok cabang tujuan otomatis bertambah.
+                </div>
+                <button
+                  type="button"
+                  class="btn-aksi-primary"
+                  onclick="POS_AUTH.navigateTo('page-mutasi-cabang')"
+                  style="white-space: nowrap;"
+                >
+                  <i class="fas fa-right-left"></i> Buka Mutasi Antar Cabang
+                </button>
               </div>
 
               <!-- Tambah Item ke Daftar Batch -->
@@ -650,7 +670,7 @@
                 style="margin-top: 14px;"
                 onclick="POS_RETAIL.submitMutasiStok()"
               >
-                <i class="fas fa-check-circle"></i> Simpan Semua Mutasi Stok
+                <i class="fas fa-check-circle"></i> Simpan Semua Stok Masuk / Keluar
               </button>
             </div>
           </section>
@@ -662,7 +682,7 @@
             <div class="phase3-header-bar">
               <div>
                 <h3><i class="fas fa-box-open"></i> Kelola Master Barang</h3>
-                <small>Tambah produk baru, ubah harga jual/kategori, atau nonaktifkan barang. Perubahan jumlah stok tetap melalui <b>Mutasi Stok</b>.</small>
+                <small>Tambah produk baru, ubah harga jual/kategori, atau nonaktifkan barang. Perubahan jumlah stok tetap melalui <b>Stok Masuk / Keluar</b>.</small>
               </div>
               <div class="phase3-header-actions">
                 <button type="button" class="btn-aksi-primary" onclick="POS_RETAIL.openMasterBarangModal('')">
@@ -762,6 +782,9 @@
               <div id="tab-btn-kas" class="tab-btn" onclick="POS_RETAIL.switchRiwayatTab('kas')">
                 <i class="fas fa-money-bill-transfer"></i> Riwayat Arus Kas
               </div>
+              <div id="tab-btn-stok" class="tab-btn" onclick="POS_RETAIL.switchRiwayatTab('stok')">
+                <i class="fas fa-boxes-stacked"></i> Riwayat Stok Masuk / Keluar
+              </div>
             </div>
 
             <div id="tab-riwayat-trx" class="tab-content active">
@@ -773,6 +796,11 @@
             <div id="tab-riwayat-kas" class="tab-content">
               <div id="riwayat-kas-container" class="rincian-table-wrapper">
                 <p class="empty-state-text">Memuat riwayat arus kas...</p>
+              </div>
+            </div>
+            <div id="tab-riwayat-stok" class="tab-content">
+              <div id="riwayat-stok-container" class="rincian-table-wrapper">
+                <p class="empty-state-text">Memuat riwayat mutasi stok...</p>
               </div>
             </div>
           </section>
@@ -2486,9 +2514,9 @@
           <!-- Info Stok Read-Only saat Mode Edit -->
           <div id="mb-edit-stok-info" class="info-banner-blue" style="display:none; margin-bottom:12px;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%;">
-              <span>Stok saat ini: <strong id="mb-edit-stok-val">0</strong> (ubah via Mutasi Stok)</span>
+              <span>Stok saat ini: <strong id="mb-edit-stok-val">0</strong> (ubah via Stok Masuk / Keluar)</span>
               <button type="button" class="btn-aksi" onclick="POS_RETAIL.goToMutasiFromMaster()">
-                <i class="fas fa-boxes-stacked"></i> Mutasi Stok
+                <i class="fas fa-boxes-stacked"></i> Stok Masuk / Keluar
               </button>
             </div>
           </div>

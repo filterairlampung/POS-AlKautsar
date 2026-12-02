@@ -1001,10 +1001,13 @@ window.POS_DAMIU_MUTASI = (function () {
         let detailHtml = "";
         if (m.tipeMutasi === "STOK") {
           const rows = (m.items || [])
-            .map(
-              (it) =>
-                `<li><strong>${escHtml(it.namaBarang)}</strong> &times; ${it.qty} ${escHtml(it.satuan || "Pcs")} <span class="dm-muted">(HPP ${formatRp(it.hargaModal)})</span></li>`
-            )
+            .map((it) => {
+              const hppHtml =
+                it.hargaModal !== undefined && it.hargaModal !== null
+                  ? ` <span class="dm-muted">(HPP ${formatRp(it.hargaModal)})</span>`
+                  : "";
+              return `<li><strong>${escHtml(it.namaBarang)}</strong> &times; ${it.qty} ${escHtml(it.satuan || "Pcs")}${hppHtml}</li>`;
+            })
             .join("");
           detailHtml = `<ul class="dm-mutasi-items">${rows}</ul>`;
         } else {
@@ -1041,7 +1044,7 @@ window.POS_DAMIU_MUTASI = (function () {
 
             <div class="dm-card-actions">
               ${m.canVerify ? `<button type="button" class="btn-primary btn-sm" onclick="window.POS_DAMIU_MUTASI.openTerimaMutasiModal('${escHtml(m.mutasiId)}')"><i class="fa-solid fa-check-double"></i> Verifikasi & Terima</button>` : ""}
-              ${m.canCancel ? `<button type="button" class="btn-danger-outline btn-sm" onclick="window.POS_DAMIU_MUTASI.batalMutasi('${escHtml(m.mutasiId)}')"><i class="fa-solid fa-xmark"></i> Batalkan Mutasi</button>` : ""}
+              ${m.canCancel && window.POS_AUTH && window.POS_AUTH.canVoid() ? `<button type="button" class="btn-danger-outline btn-sm" onclick="window.POS_DAMIU_MUTASI.batalMutasi('${escHtml(m.mutasiId)}')"><i class="fa-solid fa-xmark"></i> Batalkan Mutasi</button>` : ""}
             </div>
           </div>`;
       })

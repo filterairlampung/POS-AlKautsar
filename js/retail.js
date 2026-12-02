@@ -40,6 +40,7 @@ window.POS_RETAIL = (function () {
     riwayatPeriod: "hari_ini", // "hari_ini" | "kemarin" | "semua"
     riwayatTrx: [],
     riwayatKas: [],
+    riwayatStok: [],
     ringkasanKolomUang: null,
     // Cache lokal sesi untuk fallback pratinjau jika handler baca riwayat belum dipasang
     localSessionTrx: [],
@@ -301,6 +302,11 @@ window.POS_RETAIL = (function () {
       populateCoaOptions();
     } else if (pageId === "page-mutasi-stok") {
       renderMutasiSelect();
+      updateMutasiPreview();
+      renderMutasiBatchList();
+    } else if (pageId === "page-mutasi-stok") {
+      renderMutasiSelect();
+      onMutasiJenisChange();
       updateMutasiPreview();
       renderMutasiBatchList();
     } else if (pageId === "page-riwayat") {
@@ -1516,9 +1522,14 @@ async function loadKolomUangArusKas() {
 
   function onMutasiJenisChange() {
     const jenis = (document.getElementById("mutasi-jenis") || {}).value || "MASUK";
+    const isKeluar = jenis === "KELUAR";
     const reqSpan = document.getElementById("mutasi-ket-req");
     if (reqSpan) {
-      reqSpan.style.display = jenis === "KELUAR" ? "inline" : "none";
+      reqSpan.style.display = isKeluar ? "inline" : "none";
+    }
+    const warnBanner = document.getElementById("mutasi-keluar-warning");
+    if (warnBanner) {
+      warnBanner.style.display = isKeluar ? "flex" : "none";
     }
   }
 
@@ -1689,17 +1700,21 @@ async function loadKolomUangArusKas() {
   // ==========================================================================
 
   function switchRiwayatTab(tab) {
-    state.riwayatTab = tab === "kas" ? "kas" : "trx";
+    state.riwayatTab = tab === "kas" || tab === "stok" ? tab : "trx";
 
     const btnTrx = document.getElementById("tab-btn-trx");
     const btnKas = document.getElementById("tab-btn-kas");
+    const btnStok = document.getElementById("tab-btn-stok");
     const paneTrx = document.getElementById("tab-riwayat-trx");
     const paneKas = document.getElementById("tab-riwayat-kas");
+    const paneStok = document.getElementById("tab-riwayat-stok");
 
     if (btnTrx) btnTrx.classList.toggle("active", state.riwayatTab === "trx");
     if (btnKas) btnKas.classList.toggle("active", state.riwayatTab === "kas");
+    if (btnStok) btnStok.classList.toggle("active", state.riwayatTab === "stok");
     if (paneTrx) paneTrx.classList.toggle("active", state.riwayatTab === "trx");
     if (paneKas) paneKas.classList.toggle("active", state.riwayatTab === "kas");
+    if (paneStok) paneStok.classList.toggle("active", state.riwayatTab === "stok");
   }
   function isKaryawanRole() {
     const sess = window.POS_AUTH.getSession();
@@ -1771,12 +1786,14 @@ async function loadKolomUangArusKas() {
     const noticeEl = document.getElementById("riwayat-backend-notice");
     const trxBox = document.getElementById("riwayat-trx-container");
     const kasBox = document.getElementById("riwayat-kas-container");
+    const stokBox = document.getElementById("riwayat-stok-container");
     const kuBox = document.getElementById("riwayat-kolom-uang");
 
     if (!isOperationalBranch()) {
       if (kuBox) kuBox.innerHTML = '<p class="empty-state-text">Pilih cabang Korpri atau Pringsewu untuk melihat ringkasan kas.</p>';
       if (trxBox) trxBox.innerHTML = '<p class="empty-state-text">Pilih cabang Korpri atau Pringsewu untuk melihat riwayat.</p>';
       if (kasBox) kasBox.innerHTML = '<p class="empty-state-text">Pilih cabang Korpri atau Pringsewu untuk melihat riwayat.</p>';
+      if (stokBox) stokBox.innerHTML = '<p class="empty-state-text">Pilih cabang Korpri atau Pringsewu untuk melihat riwayat.</p>';
       return;
     }
 
@@ -1804,6 +1821,7 @@ async function loadKolomUangArusKas() {
         }
         state.riwayatTrx = state.localSessionTrx.filter((x) => x.cabang === state.cabang);
         state.riwayatKas = state.localSessionKas.filter((x) => x.cabang === state.cabang);
+        state.riwayatStok = Array.isArray(data.mutasiStok) ? data.mutasiStok : [];
         renderRiwayatTables();
         return;
       }
@@ -2186,6 +2204,66 @@ async function loadKolomUangArusKas() {
                 <th>Akun Kas / COA</th>
                 <th style="text-align:right;">Nominal</th>
                 <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        `;
+      }
+    }
+    // 3. TABEL RIWAYAT MUTASI STOK (BARANG MASUK / KELUAR)
+    const stokBox = document.getElementById("riwayat-stok-container");
+    if (stokBox) {
+      const activeStok = state.riwayatStok.filter((m) => {
+        if (isRowVoided(m)) return false;
+        if (!q) return true;
+        return (
+          String(m.idRestock || "").toLowerCase().includes(q) ||
+          String(m.idBarang || "").toLowerCase().includes(q) ||
+          String(m.namaBarang || "").toLowerCase().includes(q) ||
+          String(m.penerima || "").toLowerCase().includes(q) ||
+          String(m.keterangan || "").toLowerCase().includes(q) ||
+          String(m.arah || "").toLowerCase().includes(q)
+        );
+      });
+
+      if (activeStok.length === 0) {
+        stokBox.innerHTML =
+          '<p class="empty-state-text">Tidak ada riwayat mutasi stok pada filter ini.</p>';
+      } else {
+        const rowsHtml = activeStok
+          .map((m) => {
+            const isKeluar = String(m.arah || "").toUpperCase() === "KELUAR";
+            return `
+              <tr>
+                <td>
+                  <strong>${escapeHtml(m.idRestock)}</strong>
+                  <div style="font-size:11px; color:#64748b;">${escapeHtml(m.tanggal)}</div>
+                </td>
+                <td>
+                  <strong>${escapeHtml(m.namaBarang || "-")}</strong>
+                  <div style="font-size:11px; color:#64748b;">${escapeHtml(m.idBarang || "-")} &bull; PJ: ${escapeHtml(m.penerima || "-")}</div>
+                </td>
+                <td>
+                  <span class="badge ${isKeluar ? "pengeluaran" : "pemasukan"}">${isKeluar ? "KELUAR" : "MASUK"}</span>
+                  <div style="font-size:11px; color:#64748b; margin-top:2px;">${escapeHtml(m.keterangan || "-")}</div>
+                </td>
+                <td style="text-align:right; font-weight:700; color:${isKeluar ? "#b91c1c" : "#15803d"}; white-space:nowrap;">
+                  ${isKeluar ? "-" : "+"} ${Number(m.qty || 0).toLocaleString("id-ID")} Pcs
+                </td>
+              </tr>
+            `;
+          })
+          .join("");
+
+        stokBox.innerHTML = `
+          <table>
+            <thead>
+              <tr>
+                <th>ID &amp; Tanggal</th>
+                <th>Barang &amp; PJ</th>
+                <th>Arah &amp; Keterangan</th>
+                <th style="text-align:right;">Qty</th>
               </tr>
             </thead>
             <tbody>${rowsHtml}</tbody>

@@ -133,7 +133,7 @@ window.POS_CONFIG = (function () {
     },
     {
       id: "page-mutasi-stok",
-      label: "Mutasi Stok",
+      label: "Stok Masuk / Keluar",
       icon: "fa-boxes-stacked",
       group: "Operasional Ritel",
       roles: ["Karyawan", "Manajer", "Bos", "Admin"],
@@ -210,7 +210,7 @@ window.POS_CONFIG = (function () {
       label: "Mutasi Antar Cabang",
       icon: "fa-right-left",
       group: "Distribusi & Proyek",
-      roles: ["Manajer", "Bos", "Admin"],
+      roles: ["Karyawan", "Manajer", "Bos", "Admin"],
       phase: 4,
       implemented: true
     },
