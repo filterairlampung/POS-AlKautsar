@@ -314,10 +314,6 @@ window.POS_RETAIL = (function () {
       populateCoaOptions();
     } else if (pageId === "page-mutasi-stok") {
       renderMutasiSelect();
-      updateMutasiPreview();
-      renderMutasiBatchList();
-    } else if (pageId === "page-mutasi-stok") {
-      renderMutasiSelect();
       onMutasiJenisChange();
       updateMutasiPreview();
       renderMutasiBatchList();
@@ -770,20 +766,13 @@ window.POS_RETAIL = (function () {
     if (!window.confirm(`Batalkan edit nota ${state.editTarget.idTrxLama} dan kosongkan keranjang?`)) {
       return;
     }
-    const editedOldId = isEditMode ? state.editTarget.idTrxLama : "";
     state.editTarget = null;
-    updateKasirEditBanner();
     state.cart = [];
     state.activeCheckoutReqId = "";
     updateKasirEditBanner();
     renderKasirProduk();
     updateCartFooter();
-    window.POS_AUTH.showToast(
-      editedOldId
-        ? `Nota ${editedOldId} berhasil direvisi menjadi ${res.data.idTrx}!`
-        : `Transaksi ${res.data.idTrx} berhasil disimpan!`,
-      "success"
-    );
+    window.POS_AUTH.showToast("Mode edit transaksi dibatalkan.", "info");
   }
 
   function openCheckoutModal() {
@@ -874,6 +863,7 @@ window.POS_RETAIL = (function () {
         recalculateCheckout();
       }
     }
+    const modal = document.getElementById("modal-checkout");
     if (modal) modal.classList.add("open");
   }
 
@@ -1177,11 +1167,13 @@ window.POS_RETAIL = (function () {
       return;
     }
 
-    // Optimistic update stok lokal agar tampilan kasir langsung sinkron
-    keranjangPayload.forEach((kItem) => {
-      const prod = state.produk.find((p) => p.id === kItem.id);
-      if (prod) prod.stok = Number(prod.stok) - kItem.qty;
-    });
+    // Optimistic update stok lokal hanya untuk transaksi baru (untuk edit, tunggu sinkronisasi loadBootstrap)
+    if (!isEditMode) {
+      keranjangPayload.forEach((kItem) => {
+        const prod = state.produk.find((p) => p.id === kItem.id);
+        if (prod) prod.stok = Number(prod.stok) - kItem.qty;
+      });
+    }
 
     // Cari nomor WA pelanggan jika ada untuk tombol Share WA di struk
     const matchedPel = state.pelanggan.find(
@@ -1228,7 +1220,10 @@ window.POS_RETAIL = (function () {
         linkedRefId: res.data.idTrx
       }).catch(() => {});
     }
-    // Bersihkan keranjang & tutup modal
+    // Bersihkan keranjang, mode edit & tutup modal
+    const editedOldId = isEditMode ? state.editTarget.idTrxLama : "";
+    state.editTarget = null;
+    updateKasirEditBanner();
     state.cart = [];
     state.activeCheckoutReqId = "";
     closeCheckoutModal();
@@ -1236,7 +1231,12 @@ window.POS_RETAIL = (function () {
     updateCartFooter();
     renderHomeSummary();
 
-    window.POS_AUTH.showToast(`Transaksi ${res.data.idTrx} berhasil disimpan!`, "success");
+    window.POS_AUTH.showToast(
+      editedOldId
+        ? `Nota ${editedOldId} berhasil direvisi menjadi ${res.data.idTrx}!`
+        : `Transaksi ${res.data.idTrx} berhasil disimpan!`,
+      "success"
+    );
 
     // Buka halaman Cetak Struk Hibrida
     if (window.POS_RECEIPT && typeof window.POS_RECEIPT.openReceipt === "function") {
@@ -1989,6 +1989,7 @@ async function loadKolomUangArusKas() {
     if (kuBox) kuBox.innerHTML = '<p class="empty-state-text"><i class="fas fa-spinner fa-spin"></i> Menghitung posisi kas &amp; rekap...</p>';
     if (trxBox) trxBox.innerHTML = '<p class="empty-state-text">Memuat riwayat transaksi...</p>';
     if (kasBox) kasBox.innerHTML = '<p class="empty-state-text">Memuat riwayat arus kas...</p>';
+    if (stokBox) stokBox.innerHTML = '<p class="empty-state-text">Memuat riwayat mutasi stok...</p>';
 
     const tglMulai = (document.getElementById("riwayat-tgl-mulai") || {}).value || "";
     const tglAkhir = (document.getElementById("riwayat-tgl-akhir") || {}).value || "";
@@ -2009,7 +2010,7 @@ async function loadKolomUangArusKas() {
         }
         state.riwayatTrx = state.localSessionTrx.filter((x) => x.cabang === state.cabang);
         state.riwayatKas = state.localSessionKas.filter((x) => x.cabang === state.cabang);
-        state.riwayatStok = Array.isArray(data.mutasiStok) ? data.mutasiStok : [];
+        state.riwayatStok = [];
         renderRiwayatTables();
         return;
       }
@@ -2018,12 +2019,14 @@ async function loadKolomUangArusKas() {
       if (kuBox) kuBox.innerHTML = `<p class="empty-state-text">${escapeHtml(res.pesan || "Gagal memuat ringkasan.")}</p>`;
       if (trxBox) trxBox.innerHTML = `<p class="empty-state-text">${escapeHtml(res.pesan || "Gagal memuat data.")}</p>`;
       if (kasBox) kasBox.innerHTML = `<p class="empty-state-text">${escapeHtml(res.pesan || "Gagal memuat data.")}</p>`;
+      if (stokBox) stokBox.innerHTML = `<p class="empty-state-text">${escapeHtml(res.pesan || "Gagal memuat data.")}</p>`;
       return;
     }
 
     const data = res.data || {};
     state.riwayatTrx = Array.isArray(data.transaksi) ? data.transaksi : [];
     state.riwayatKas = Array.isArray(data.arusKas) ? data.arusKas : [];
+    state.riwayatStok = Array.isArray(data.mutasiStok) ? data.mutasiStok : [];
 
     if (data.ringkasanKolomUang) {
       state.ringkasanKolomUang = data.ringkasanKolomUang;
@@ -2308,10 +2311,6 @@ async function loadKolomUangArusKas() {
                 </td>
                 <td><span class="badge ${badgeCls}">${escapeHtml(t.status || "Lunas")}</span></td>
                 <td style="text-align:right; font-weight:700;">${formatRupiah(t.totalBelanja)}</td>
-                <td style="white-space:nowrap;">
-                  <button type="button" class="btn-aksi" onclick="POS_RETAIL.reprintFromRiwayat('${escapeHtml(t.idTrx)}')">
-                    <i class="fas fa-print"></i> Struk
-                  </button>
                   <td style="white-space:nowrap;">
                   <button type="button" class="btn-aksi" onclick="POS_RETAIL.reprintFromRiwayat('${escapeHtml(t.idTrx)}')">
                     <i class="fas fa-print"></i> Struk
@@ -3059,7 +3058,6 @@ async function loadKolomUangArusKas() {
     switchRiwayatTab,
     loadRiwayatOperasional,
     renderRiwayatTables,
-    reprintFromRiwayat,
     reprintFromRiwayat,
     startEditTransaksi,
     cancelEditTransaksi,
