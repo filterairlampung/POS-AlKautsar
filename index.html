@@ -346,6 +346,25 @@
           <!-- ============================================================ -->
           <section id="page-kasir" class="page-section">
             <div class="kasir-container">
+              <!-- Banner Mode Edit Transaksi (Tampil hanya saat revisi nota) -->
+              <div
+                id="kasir-edit-banner"
+                class="info-banner-yellow"
+                style="display: none; margin-bottom: 12px; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;"
+              >
+                <div style="flex: 1; min-width: 200px;">
+                  <i class="fas fa-pen-to-square"></i>
+                  <span id="kasir-edit-banner-text">Mode Edit Transaksi</span>
+                </div>
+                <button
+                  type="button"
+                  class="btn-aksi btn-void"
+                  onclick="POS_RETAIL.cancelEditTransaksi()"
+                  style="white-space: nowrap;"
+                >
+                  <i class="fas fa-times"></i> Batal Edit
+                </button>
+              </div>
               <div class="kasir-toolbar">
                 <input
                   type="search"
@@ -1494,6 +1513,22 @@
         <div class="modal-header">
           <h3><i class="fas fa-shopping-bag"></i> Konfirmasi Pembayaran</h3>
           <i class="fas fa-times" onclick="POS_RETAIL.closeCheckoutModal()"></i>
+        </div>
+
+        <!-- Panel Mode Edit Transaksi (Hanya tampil saat revisi nota) -->
+        <div id="checkout-edit-reason-wrap" style="display: none; margin-bottom: 12px;">
+          <div class="info-banner-yellow" style="margin-bottom: 8px;">
+            <i class="fas fa-rotate"></i>
+            <span id="checkout-edit-info-text">Nota lama akan otomatis di-Void dan diganti nota revisi baru.</span>
+          </div>
+          <div class="input-group" style="margin-bottom: 0;">
+            <label for="checkout-edit-reason">Alasan Edit / Revisi Nota (Wajib, min. 3 karakter)</label>
+            <input
+              type="text"
+              id="checkout-edit-reason"
+              placeholder="Contoh: Salah input qty / ubah metode bayar ke Transfer"
+            >
+          </div>
         </div>
 
         <!-- Mode Ngampas Awal -->

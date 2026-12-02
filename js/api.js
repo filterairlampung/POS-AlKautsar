@@ -202,6 +202,12 @@ window.POS_API = (function () {
     return request("voidTransaksi", { idTrx, reason });
   }
 
+  function editTransaksi(payload, clientRequestId) {
+    return request("editTransaksi", payload, {
+      clientRequestId: clientRequestId || generateClientRequestId("EDT")
+    });
+  }
+
   function simpanArusKas(payload, clientRequestId) {
     return request("simpanArusKas", payload, {
       clientRequestId: clientRequestId || generateClientRequestId("KAS")
@@ -476,6 +482,7 @@ window.POS_API = (function () {
     getBootstrapData,
     simpanTransaksi,
     voidTransaksi,
+    editTransaksi,
     simpanArusKas,
     voidArusKas,
     pindahKasInternal,

@@ -46,6 +46,7 @@ window.POS_RETAIL = (function () {
     localSessionTrx: [],
     localSessionKas: [],
     voidTarget: null, // { type: 'trx' | 'kas', id, label, nominal, tanggal }
+    editTarget: null,
     pendingInboxDraft: null, // Draft aktif dari Inbox Smart Paste WA
     masterBarangList: [],
     masterBarangBolehModal: false,
@@ -120,6 +121,15 @@ window.POS_RETAIL = (function () {
     return `${parts[2]}/${parts[1]}/${parts[0]}`;
   }
 
+  function dmyToIso(dmyStr) {
+    if (!dmyStr) return "";
+    const s = String(dmyStr).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const parts = s.split("/");
+    if (parts.length !== 3) return "";
+    return `${parts[2]}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`;
+  }
+
   function getPengaturanValue(keys, fallback) {
     const p = state.pengaturan || {};
     for (let i = 0; i < keys.length; i++) {
@@ -153,6 +163,8 @@ window.POS_RETAIL = (function () {
     if (!session) return;
     state.cabang = session.activeCabang || "korpri";
     state.cart = [];
+    state.editTarget = null;
+    updateKasirEditBanner();
     state.mutasiBatch = [];
     state.selectedKategori = "SEMUA";
 
@@ -655,6 +667,125 @@ window.POS_RETAIL = (function () {
       .join("");
   }
 
+  function updateKasirEditBanner() {
+    const banner = document.getElementById("kasir-edit-banner");
+    const txt = document.getElementById("kasir-edit-banner-text");
+    if (!banner) return;
+
+    if (!state.editTarget) {
+      banner.style.display = "none";
+      return;
+    }
+
+    banner.style.display = "flex";
+    if (txt) {
+      txt.innerHTML = `<b>Mode Edit Nota ${escapeHtml(state.editTarget.idTrxLama)}</b> (${escapeHtml(state.editTarget.pelanggan)} &bull; ${escapeHtml(state.editTarget.tanggalDmy)}). Ubah barang/qty lalu klik <b>Bayar</b> untuk menyimpan revisi.`;
+    }
+  }
+
+  async function startEditTransaksi(idTrx) {
+    if (!window.POS_AUTH.canVoid()) {
+      window.POS_AUTH.showToast("Hanya Manajer, Bos, dan Admin yang dapat mengedit transaksi.", "error");
+      return;
+    }
+    if (!ensureOperationalBranch("mengedit transaksi")) return;
+
+    window.POS_AUTH.showToast("Memuat data nota " + idTrx + " untuk diedit...", "info");
+    const res = await window.POS_API.getDetailTransaksi(idTrx);
+    if (!res.sukses || !res.data) {
+      window.POS_AUTH.showToast(res.pesan || "Gagal memuat detail transaksi.", "error");
+      return;
+    }
+
+    const d = res.data;
+    if (d.isVoid) {
+      window.POS_AUTH.showToast("Nota ini sudah di-Void dan tidak bisa diedit.", "error");
+      return;
+    }
+
+    // Guard Frontend: Peringatan jika nota Hutang sudah pernah ada cicilan/pelunasan
+    if (d.hasCicilanPiutang) {
+      window.alert(
+        `TIDAK DAPAT EDIT OTOMATIS\n\n` +
+          `Nota Hutang ${d.idTrx} sudah memiliki pembayaran cicilan/pelunasan sebesar ${formatRupiah(d.totalCicilanPiutang)}.\n\n` +
+          `Demi keamanan pembukuan, silakan Void pembayaran cicilan terkait di tab Riwayat Arus Kas terlebih dahulu sebelum mengedit nota ini.`
+      );
+      return;
+    }
+
+    const items = Array.isArray(d.items) ? d.items : [];
+    if (items.length === 0) {
+      window.POS_AUTH.showToast("Detail barang pada nota ini kosong.", "error");
+      return;
+    }
+
+    // Isi ulang keranjang kasir dengan item & harga asli nota lama
+    state.cart = items.map((it) => {
+      const prod = state.produk.find((p) => p.id === it.id);
+      return {
+        id: it.id,
+        nama: it.nama || (prod ? prod.nama : it.id),
+        kategori: prod ? prod.kategori : "Umum",
+        satuan: prod ? prod.satuan : "Pcs",
+        stok: prod ? prod.stok : 0,
+        hargaNormal: prod ? Number(prod.hargaJual) || Number(it.harga) : Number(it.harga),
+        harga: Number(it.harga) || 0,
+        qty: Math.max(1, Number(it.qty) || 1)
+      };
+    });
+
+    const isNgampas =
+      String(d.tipeTrx || "").toUpperCase() === "NGAMPAS" ||
+      String(d.pelanggan || "").toUpperCase().includes("NGAMPAS") ||
+      String(d.pelanggan || "").toUpperCase().includes("KANVAS");
+
+    state.editTarget = {
+      idTrxLama: d.idTrx,
+      tanggalDmy: d.tanggal || "",
+      tanggalIso: dmyToIso(d.tanggal),
+      pelanggan: d.pelanggan || "Umum",
+      pelangganId: d.pelangganId || "",
+      metode: d.metode || "Tunai",
+      akunKas: d.akunKas || "",
+      status: d.status || "Lunas",
+      tipeTrx: d.tipeTrx || (isNgampas ? "NGAMPAS" : "RITEL"),
+      isNgampas: isNgampas,
+      bayar: Number(d.bayar) || 0,
+      diskonTotal: Number(d.diskonTotal) || 0
+    };
+    state.activeCheckoutReqId = "";
+
+    updateKasirEditBanner();
+    window.POS_AUTH.navigateTo("page-kasir");
+    renderKasirProduk();
+    updateCartFooter();
+    window.POS_AUTH.showToast(
+      `Nota ${d.idTrx} dimuat ke Kasir. Silakan ubah barang/pembayaran lalu klik Bayar.`,
+      "success"
+    );
+  }
+
+  function cancelEditTransaksi() {
+    if (!state.editTarget) return;
+    if (!window.confirm(`Batalkan edit nota ${state.editTarget.idTrxLama} dan kosongkan keranjang?`)) {
+      return;
+    }
+    const editedOldId = isEditMode ? state.editTarget.idTrxLama : "";
+    state.editTarget = null;
+    updateKasirEditBanner();
+    state.cart = [];
+    state.activeCheckoutReqId = "";
+    updateKasirEditBanner();
+    renderKasirProduk();
+    updateCartFooter();
+    window.POS_AUTH.showToast(
+      editedOldId
+        ? `Nota ${editedOldId} berhasil direvisi menjadi ${res.data.idTrx}!`
+        : `Transaksi ${res.data.idTrx} berhasil disimpan!`,
+      "success"
+    );
+  }
+
   function openCheckoutModal() {
     if (!ensureOperationalBranch("memproses pembayaran")) return;
     if (state.cart.length === 0) {
@@ -688,23 +819,61 @@ window.POS_RETAIL = (function () {
     if (tglEl) tglEl.value = "";
     if (hintEl) hintEl.style.display = "none";
 
-    // Kembalikan harga item ke harga normal sebelum pelanggan dipilih
-    state.cart.forEach((item) => {
-      item.harga = item.hargaNormal;
-    });
+    const editWrap = document.getElementById("checkout-edit-reason-wrap");
+    const editInfo = document.getElementById("checkout-edit-info-text");
+    const editReasonEl = document.getElementById("checkout-edit-reason");
+    const btnSimpan = document.getElementById("btn-simpan-transaksi");
 
-    onCheckoutMetodeChange();
+    if (state.editTarget) {
+      // Mode Edit: isi otomatis seluruh metadata nota lama & pertahankan harga item
+      const et = state.editTarget;
+      if (ngampasCb) ngampasCb.checked = Boolean(et.isNgampas);
+      if (pelInput) pelInput.value = et.pelanggan === "Umum" ? "" : et.pelanggan;
+      if (pelIdInput) pelIdInput.value = et.pelangganId || "";
+      if (diskonEl) diskonEl.value = et.diskonTotal || 0;
+      if (metodeEl) metodeEl.value = et.metode || "Tunai";
+      onCheckoutMetodeChange();
+      if (et.akunKas) {
+        const akunEl = document.getElementById("checkout-akun-kas");
+        if (akunEl) akunEl.value = et.akunKas;
+      }
+      if (statusEl) statusEl.value = et.status || "Lunas";
+      if (bayarEl) bayarEl.value = et.bayar || 0;
+      if (tglEl) tglEl.value = et.tanggalIso || "";
 
-    // Jika berasal dari Inbox Smart Paste WA, isi otomatis nama pelanggan & terapkan Harga Khusus
-    if (state.pendingInboxDraft && state.pendingInboxDraft.namaPelanggan && pelInput) {
-      pelInput.value = state.pendingInboxDraft.namaPelanggan;
-      onPelangganInputChange();
-    } else {
+      if (editWrap) editWrap.style.display = "block";
+      if (editInfo) {
+        editInfo.innerHTML = `<b>Mode Edit Nota ${escapeHtml(et.idTrxLama)}:</b> Nota lama akan otomatis di-Void (stok &amp; kas dikembalikan) lalu diterbitkan nota revisi baru.`;
+      }
+      if (editReasonEl) editReasonEl.value = "";
+      if (btnSimpan) {
+        btnSimpan.innerHTML = '<i class="fas fa-pen-to-square"></i> Simpan Revisi &amp; Cetak Struk';
+      }
+
       renderCheckoutCartList();
       recalculateCheckout();
-    }
+    } else {
+      if (editWrap) editWrap.style.display = "none";
+      if (editReasonEl) editReasonEl.value = "";
+      if (btnSimpan) {
+        btnSimpan.innerHTML = '<i class="fas fa-check-circle"></i> Simpan &amp; Cetak Struk';
+      }
 
-    const modal = document.getElementById("modal-checkout");
+      // Mode Normal: kembalikan harga item ke harga normal sebelum pelanggan dipilih
+      state.cart.forEach((item) => {
+        item.harga = item.hargaNormal;
+      });
+      onCheckoutMetodeChange();
+
+      // Jika berasal dari Inbox Smart Paste WA, isi otomatis nama pelanggan & terapkan Harga Khusus
+      if (state.pendingInboxDraft && state.pendingInboxDraft.namaPelanggan && pelInput) {
+        pelInput.value = state.pendingInboxDraft.namaPelanggan;
+        onPelangganInputChange();
+      } else {
+        renderCheckoutCartList();
+        recalculateCheckout();
+      }
+    }
     if (modal) modal.classList.add("open");
   }
 
@@ -942,6 +1111,12 @@ window.POS_RETAIL = (function () {
       return;
     }
 
+    const isEditMode = Boolean(state.editTarget && state.editTarget.idTrxLama);
+    const editReason = String((document.getElementById("checkout-edit-reason") || {}).value || "").trim();
+    if (isEditMode && editReason.length < 3) {
+      window.POS_AUTH.showToast("Alasan edit/revisi nota wajib diisi (minimal 3 karakter).", "error");
+      return;
+    }
     const sess = window.POS_AUTH.getSession();
     const btn = document.getElementById("btn-simpan-transaksi");
     state.isSubmittingTrx = true;
@@ -975,13 +1150,26 @@ window.POS_RETAIL = (function () {
       tanggalCustom: tanggalCustomIso ? isoToDmy(tanggalCustomIso) : ""
     };
 
-    const reqId = state.activeCheckoutReqId || window.POS_API.generateClientRequestId("TRX");
-    const res = await window.POS_API.simpanTransaksi(payload, reqId);
+    const reqId =
+      state.activeCheckoutReqId ||
+      window.POS_API.generateClientRequestId(isEditMode ? "EDT" : "TRX");
+
+    const res = isEditMode
+      ? await window.POS_API.editTransaksi(
+          Object.assign({}, payload, {
+            idTrxLama: state.editTarget.idTrxLama,
+            reason: editReason
+          }),
+          reqId
+        )
+      : await window.POS_API.simpanTransaksi(payload, reqId);
 
     state.isSubmittingTrx = false;
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = '<i class="fas fa-check-circle"></i> Simpan &amp; Cetak Struk';
+      btn.innerHTML = isEditMode
+        ? '<i class="fas fa-pen-to-square"></i> Simpan Revisi &amp; Cetak Struk'
+        : '<i class="fas fa-check-circle"></i> Simpan &amp; Cetak Struk';
     }
 
     if (!res.sukses || !res.data) {
@@ -2097,6 +2285,11 @@ async function loadKolomUangArusKas() {
         const rowsHtml = activeTrx
           .map((t) => {
             const badgeCls = String(t.status || "").toLowerCase() === "hutang" ? "hutang" : "lunas";
+            const editBtn = bolehVoid
+              ? `<button type="button" class="btn-aksi" style="background:#fef3c7; color:#92400e; border-color:#fcd34d;" onclick="POS_RETAIL.startEditTransaksi('${escapeHtml(t.idTrx)}')">
+                   <i class="fas fa-pen"></i> Edit
+                 </button>`
+              : "";
             const voidBtn = bolehVoid
               ? `<button type="button" class="btn-aksi btn-void" onclick="POS_RETAIL.openVoidModal('trx', '${escapeHtml(t.idTrx)}')">
                    <i class="fas fa-ban"></i> Void
@@ -2119,6 +2312,11 @@ async function loadKolomUangArusKas() {
                   <button type="button" class="btn-aksi" onclick="POS_RETAIL.reprintFromRiwayat('${escapeHtml(t.idTrx)}')">
                     <i class="fas fa-print"></i> Struk
                   </button>
+                  <td style="white-space:nowrap;">
+                  <button type="button" class="btn-aksi" onclick="POS_RETAIL.reprintFromRiwayat('${escapeHtml(t.idTrx)}')">
+                    <i class="fas fa-print"></i> Struk
+                  </button>
+                  ${editBtn}
                   ${voidBtn}
                 </td>
               </tr>
@@ -2862,6 +3060,9 @@ async function loadKolomUangArusKas() {
     loadRiwayatOperasional,
     renderRiwayatTables,
     reprintFromRiwayat,
+    reprintFromRiwayat,
+    startEditTransaksi,
+    cancelEditTransaksi,
     openVoidModal,
     closeVoidModal,
     confirmVoid,
