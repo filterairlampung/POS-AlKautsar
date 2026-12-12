@@ -20,6 +20,7 @@ window.POS_DRIVER_CUSTOMER = (function () {
     piutangSummary: null,
     piutangBucketFilter: "",
     pelangganTab: "pelanggan", // "pelanggan" | "piutang"
+    lunasiMdrManual: false,
 
     tugasList: [],
     tugasCounts: { terjadwal: 0, berangkat: 0, menungguVerifikasi: 0, selesai: 0 },
@@ -793,6 +794,7 @@ window.POS_DRIVER_CUSTOMER = (function () {
 
     const modal = document.getElementById("modal-lunasi-piutang");
     if (modal) { modal.classList.add("show", "active"); modal.style.display = "flex"; }
+    state.lunasiMdrManual = false; recalcLunasiMdr(false);
   }
 
   function closeLunasiPiutangModal() {
@@ -803,6 +805,61 @@ window.POS_DRIVER_CUSTOMER = (function () {
   function setLunasiPenuh() {
     if (!state.activePiutangTarget) return;
     document.getElementById("lunasi-nominal").value = state.activePiutangTarget.sisaPiutang;
+    recalcLunasiMdr(state.lunasiMdrManual);
+  }
+  function getMdrAutoHelper(nominal) {
+    if (window.POS_RETAIL && typeof window.POS_RETAIL.calcQrisMdrAuto === "function") {
+      return window.POS_RETAIL.calcQrisMdrAuto(nominal);
+    }
+    const s = getSession();
+    const persen = s && s.activeCabang === "pringsewu" ? 0.7 : 0.3;
+    const nom = Math.max(0, Math.round(Number(nominal) || 0));
+    return { mdr: nom > 500000 ? Math.round((nom * persen) / 100) : 0, persen, gratisMaks: 500000 };
+  }
+
+  function onLunasiMetodeChange() {
+    const metode = (document.getElementById("lunasi-metode") || {}).value || "Tunai";
+    const akunEl = document.getElementById("lunasi-akun-kas");
+    const s = getSession();
+    if (akunEl) {
+      if (metode === "Tunai") akunEl.value = "Kas Laci";
+      else akunEl.value = s && s.activeCabang === "korpri" ? "Rekening Toko" : "Rekening Bunda";
+    }
+    state.lunasiMdrManual = false;
+    recalcLunasiMdr(false);
+  }
+
+  function recalcLunasiMdr(keepManual = false) {
+    const box = document.getElementById("lunasi-mdr-box");
+    const inp = document.getElementById("lunasi-mdr-nominal");
+    const ruleEl = document.getElementById("lunasi-mdr-rule");
+    const nettoEl = document.getElementById("lunasi-mdr-netto");
+    if (!box || !inp) return;
+
+    const metode = (document.getElementById("lunasi-metode") || {}).value || "Tunai";
+    if (metode !== "QRIS") {
+      box.style.display = "none";
+      inp.value = 0;
+      state.lunasiMdrManual = false;
+      return;
+    }
+
+    box.style.display = "flex";
+    const nom = Math.max(0, Math.round(Number((document.getElementById("lunasi-nominal") || {}).value) || 0));
+    const calc = getMdrAutoHelper(nom);
+    if (ruleEl) {
+      ruleEl.textContent = calc.gratisMaks > 0 ? `${calc.persen}% > ${formatRp(calc.gratisMaks)}` : `${calc.persen}%`;
+    }
+    if (!keepManual && !state.lunasiMdrManual) {
+      inp.value = calc.mdr;
+    }
+    const mdrVal = Math.max(0, Math.min(nom, Math.round(Number(inp.value) || 0)));
+    if (nettoEl) nettoEl.textContent = `Dana bersih masuk rekening: ${formatRp(Math.max(0, nom - mdrVal))}`;
+  }
+
+  function onLunasiMdrManualInput() {
+    state.lunasiMdrManual = true;
+    recalcLunasiMdr(true);
   }
 
   async function submitLunasiPiutang(ev) {
@@ -821,8 +878,11 @@ window.POS_DRIVER_CUSTOMER = (function () {
       nominalBayar: nominal,
       akunKas: document.getElementById("lunasi-akun-kas").value,
       metodeBayar: document.getElementById("lunasi-metode").value,
+      mdrQris: document.getElementById("lunasi-metode").value === "QRIS"
+      ? Math.max(0, Math.round(Number((document.getElementById("lunasi-mdr-nominal") || {}).value) || 0))
+      : 0,
       tanggalBayar: document.getElementById("lunasi-tanggal").value || todayWIB(),
-      keterangan: document.getElementById("lunasi-keterangan").value.trim()
+      keterangan: document.getElementById("lunasi-keterangan").value.trim(),
     };
 
     const btn = document.getElementById("btn-submit-lunasi");
@@ -1674,6 +1734,9 @@ window.POS_DRIVER_CUSTOMER = (function () {
     openVerifikasiModal,
     closeVerifikasiModal,
     submitVerifikasiSetoran,
-    batalkanTugasCalendar
+    batalkanTugasCalendar,
+    onLunasiMetodeChange,
+    recalcLunasiMdr,
+    onLunasiMdrManualInput
   };
 })();

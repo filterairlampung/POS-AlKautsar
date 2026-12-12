@@ -31,6 +31,7 @@ window.POS_RETAIL = (function () {
     selectedKategori: "SEMUA",
     cart: [], // [{ id, nama, kategori, satuan, stok, hargaNormal, harga, qty }]
     activeCheckoutReqId: "",
+    checkoutMdrManual: false,
     isSubmittingTrx: false,
     isSubmittingKas: false,
     isSubmittingPindahKas: false,
@@ -813,6 +814,8 @@ window.POS_RETAIL = (function () {
     const editReasonEl = document.getElementById("checkout-edit-reason");
     const btnSimpan = document.getElementById("btn-simpan-transaksi");
 
+    state.checkoutMdrManual = false;
+
     if (state.editTarget) {
       // Mode Edit: isi otomatis seluruh metadata nota lama & pertahankan harga item
       const et = state.editTarget;
@@ -1025,6 +1028,67 @@ window.POS_RETAIL = (function () {
       // Korpri -> Rekening Toko; Pringsewu -> Rekening Bunda (tetap bisa diubah manual)
       akunEl.value = state.cabang === "korpri" ? "Rekening Toko" : "Rekening Bunda";
     }
+    state.checkoutMdrManual = false; updateCheckoutMdrPreview(false);
+  }
+
+  function getQrisMdrConfig() {
+    const rawPersen = getPengaturanValue(["QRIS_MDR_PERSEN"], "");
+    const rawGratis = getPengaturanValue(["QRIS_MDR_GRATIS_MAKS"], "");
+    const defaultPersen = state.cabang === "pringsewu" ? 0.7 : 0.3;
+    const persen = rawPersen !== "" ? Math.max(0, parseFloat(String(rawPersen).replace(",", ".")) || 0) : defaultPersen;
+    const gratisMaks = rawGratis !== "" ? Math.max(0, Math.round(Number(String(rawGratis).replace(/[^\d]/g, "")) || 0)) : 500000;
+    return { persen, gratisMaks };
+  }
+
+  function calcQrisMdrAuto(nominal) {
+    const nom = Math.max(0, Math.round(Number(nominal) || 0));
+    const cfg = getQrisMdrConfig();
+    const mdr = nom > cfg.gratisMaks && cfg.persen > 0 ? Math.round((nom * cfg.persen) / 100) : 0;
+    return { mdr, persen: cfg.persen, gratisMaks: cfg.gratisMaks };
+  }
+
+  function updateCheckoutMdrPreview(keepManual = false) {
+    const box = document.getElementById("checkout-mdr-box");
+    const inp = document.getElementById("checkout-mdr-nominal");
+    const ruleEl = document.getElementById("checkout-mdr-rule");
+    const nettoEl = document.getElementById("checkout-mdr-netto");
+    if (!box || !inp) return;
+
+    const metode = (document.getElementById("checkout-metode") || {}).value || "Tunai";
+    if (metode !== "QRIS") {
+      box.style.display = "none";
+      inp.value = 0;
+      state.checkoutMdrManual = false;
+      return;
+    }
+
+    box.style.display = "flex";
+    const { totalAkhir } = getCheckoutTotals();
+    const status = (document.getElementById("checkout-status") || {}).value || "Lunas";
+    const bayarVal = Math.max(0, parseInt((document.getElementById("checkout-bayar") || {}).value, 10) || 0);
+    const basisNominal = status === "Hutang" ? bayarVal : totalAkhir;
+
+    const calc = calcQrisMdrAuto(basisNominal);
+    if (ruleEl) {
+      ruleEl.textContent =
+        calc.gratisMaks > 0
+          ? `${calc.persen}% di atas ${formatRupiah(calc.gratisMaks)}`
+          : `${calc.persen}% semua nominal`;
+    }
+
+    if (!keepManual && !state.checkoutMdrManual) {
+      inp.value = calc.mdr;
+    }
+
+    const mdrVal = Math.max(0, Math.min(basisNominal, Math.round(Number(inp.value) || 0)));
+    if (nettoEl) {
+      nettoEl.textContent = `Dana bersih masuk rekening: ${formatRupiah(Math.max(0, basisNominal - mdrVal))}`;
+    }
+  }
+
+  function onCheckoutMdrManualInput() {
+    state.checkoutMdrManual = true;
+    updateCheckoutMdrPreview(true);
   }
 
   function getCheckoutTotals() {
@@ -1072,6 +1136,7 @@ window.POS_RETAIL = (function () {
         textEl.textContent = `Kurang Bayar: ${formatRupiah(Math.abs(kembali))}`;
       }
     }
+    updateCheckoutMdrPreview(state.checkoutMdrManual);
   }
 
   async function submitTransaksi() {
@@ -1131,6 +1196,7 @@ window.POS_RETAIL = (function () {
       pelangganId: pelangganId,
       kasir: sess ? sess.namaLengkap || sess.username : "Kasir",
       metode: metode,
+      mdrQris: metode === "QRIS" ? Math.max(0, Math.round(Number((document.getElementById("checkout-mdr-nominal") || {}).value) || 0)) : 0,
       akunKas: akunKas,
       status: status,
       tipeTrx: isNgampas ? "NGAMPAS" : "RITEL",
@@ -3035,6 +3101,9 @@ async function loadKolomUangArusKas() {
     setUangPas,
     recalculateCheckout,
     submitTransaksi,
+    getQrisMdrConfig,
+    calcQrisMdrAuto,
+    onCheckoutMdrManualInput,
 
     // Harga Khusus
     renderHargaKhusus,

@@ -1032,13 +1032,13 @@
           </section>
 
           <!-- ====================================================================== -->
-          <!-- HALAMAN FASE 4: PROYEK PEMASANGAN DAMIU                                -->
+          <!-- HALAMAN FASE 4: PROYEK & INSTALASI (DAMIU & WATER TREATMENT)           -->
           <!-- ====================================================================== -->
           <section id="page-damiu" class="page-section">
             <div class="dm-page-header">
               <div>
-                <h2><i class="fa-solid fa-water"></i> Proyek Pemasangan DAMIU</h2>
-                <p class="dm-muted">1 Proyek = 1 Cabang pelaksana utama. Gabungkan stok toko, beli luar, talangan, & termin customer.</p>
+                <h2><i class="fa-solid fa-water"></i> Proyek &amp; Instalasi (DAMIU &amp; Water Treatment)</h2>
+                <p class="dm-muted">1 Proyek = 1 Cabang pelaksana utama. Gabungkan stok toko (bisa 0.5 sak), beli luar, talangan, &amp; termin customer.</p>
               </div>
               <div class="dm-header-actions">
                 <button type="button" id="btn-refresh-damiu" class="btn-secondary">
@@ -1053,6 +1053,11 @@
             <div id="damiu-summary-cards" class="dm-summary-grid"></div>
 
             <div class="dm-filter-bar">
+              <select id="damiu-filter-kategori" class="dm-input">
+                <option value="">Semua Kategori</option>
+                <option value="WATER_TREATMENT">Instalasi Water Treatment</option>
+                <option value="DAMIU">Proyek DAMIU</option>
+              </select>
               <select id="damiu-filter-status" class="dm-input">
                 <option value="">Semua Status</option>
                 <option value="PENAWARAN">Penawaran</option>
@@ -1594,6 +1599,25 @@
           </div>
         </div>
 
+        <!-- Potongan MDR QRIS (Otomatis & Bisa Diedit Manual) -->
+        <div id="checkout-mdr-box" class="info-banner-blue" style="display: none; flex-direction: column; gap: 6px; margin-bottom: 12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:8px; flex-wrap:wrap;">
+            <label for="checkout-mdr-nominal" style="margin:0; font-weight:600;">
+              <i class="fas fa-qrcode"></i> Potongan MDR QRIS (<span id="checkout-mdr-rule">0%</span>)
+            </label>
+            <input
+              type="number"
+              id="checkout-mdr-nominal"
+              min="0"
+              step="1"
+              value="0"
+              style="width: 130px; text-align: right; padding: 6px 8px; border-radius: 6px; border: 1px solid #93c5fd;"
+              oninput="POS_RETAIL.onCheckoutMdrManualInput()"
+            >
+          </div>
+          <small id="checkout-mdr-netto" style="color:#0f172a; font-weight:600;">Dana bersih masuk rekening: Rp 0</small>
+        </div>
+
         <div class="grid-2-inputs">
           <div class="input-group">
             <label for="checkout-status">Status Pembayaran</label>
@@ -1753,13 +1777,13 @@
               <label for="lunasi-nominal">Nominal Bayar (Rp)</label>
               <button type="button" class="btn-uang-pas" onclick="POS_DRIVER_CUSTOMER.setLunasiPenuh()">Lunas 100%</button>
             </div>
-            <input type="number" id="lunasi-nominal" min="1" required>
+            <input type="number" id="lunasi-nominal" min="1" required oninput="POS_DRIVER_CUSTOMER.recalcLunasiMdr()">
           </div>
 
           <div class="grid-2-inputs">
             <div class="input-group">
               <label for="lunasi-metode">Metode Bayar</label>
-              <select id="lunasi-metode">
+              <select id="lunasi-metode" onchange="POS_DRIVER_CUSTOMER.onLunasiMetodeChange()">
                 <option value="Tunai">Tunai</option>
                 <option value="Transfer">Transfer Bank</option>
                 <option value="QRIS">QRIS</option>
@@ -1769,6 +1793,24 @@
               <label for="lunasi-akun-kas">Masuk ke Akun Kas</label>
               <select id="lunasi-akun-kas" required></select>
             </div>
+          </div>
+
+          <div id="lunasi-mdr-box" class="info-banner-blue" style="display: none; flex-direction: column; gap: 6px; margin-bottom: 12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:8px; flex-wrap:wrap;">
+              <label for="lunasi-mdr-nominal" style="margin:0; font-weight:600;">
+                <i class="fas fa-qrcode"></i> Potongan MDR QRIS (<span id="lunasi-mdr-rule">0%</span>)
+              </label>
+              <input
+                type="number"
+                id="lunasi-mdr-nominal"
+                min="0"
+                step="1"
+                value="0"
+                style="width: 130px; text-align: right; padding: 6px 8px; border-radius: 6px; border: 1px solid #93c5fd;"
+                oninput="POS_DRIVER_CUSTOMER.onLunasiMdrManualInput()"
+              >
+            </div>
+            <small id="lunasi-mdr-netto" style="color:#0f172a; font-weight:600;">Dana bersih masuk rekening: Rp 0</small>
           </div>
 
           <div class="input-group">
@@ -2050,15 +2092,24 @@
         </button>
       </div>
     </div>
-        <!-- MODAL 1: BUAT / EDIT HEADER PROYEK DAMIU -->
+    <!-- MODAL 1: BUAT / EDIT HEADER PROYEK & INSTALASI -->
     <div id="modal-proyek-damiu" class="modal-overlay" style="display: none;">
       <div class="modal-content dm-modal-lg">
         <div class="modal-header">
-          <h3 id="damiu-modal-title">Buat Proyek DAMIU Baru</h3>
+          <h3 id="damiu-modal-title">Buat Proyek / Instalasi Baru</h3>
           <button type="button" class="modal-close" onclick="window.POS_DAMIU_MUTASI.closeModal('modal-proyek-damiu')">&times;</button>
         </div>
         <form id="form-proyek-damiu" class="dm-form">
           <input type="hidden" id="damiu-proyek-id">
+
+          <div class="dm-field">
+            <label>Kategori Proyek / Instalasi *</label>
+            <select id="damiu-kategori-proyek" class="dm-input" required>
+              <option value="WATER_TREATMENT">Instalasi Water Treatment (1–3 Tabung &amp; Media)</option>
+              <option value="DAMIU">Proyek Pemasangan DAMIU (Depot Air Minum)</option>
+            </select>
+          </div>
+
           <div class="dm-form-row">
             <div class="dm-field">
               <label>Ambil dari Direktori Pelanggan (Opsional)</label>
@@ -2088,8 +2139,8 @@
 
           <div class="dm-form-row">
             <div class="dm-field">
-              <label>Nama / Paket Proyek DAMIU *</label>
-              <input type="text" id="damiu-nama-proyek" class="dm-input" required placeholder="Contoh: Paket DAMIU RO 2000 GPD + 2 Lemari">
+              <label>Nama / Paket Pemasangan *</label>
+              <input type="text" id="damiu-nama-proyek" class="dm-input" required placeholder="Contoh: Instalasi Water Treatment 2 Tabung FRP 1054 / Paket DAMIU RO">
             </div>
             <div class="dm-field">
               <label>Nilai Kontrak (Rp) *</label>
@@ -2110,7 +2161,7 @@
 
           <div class="dm-field">
             <label>Alamat Lokasi Pemasangan</label>
-            <input type="text" id="damiu-alamat-pasang" class="dm-input" placeholder="Alamat lengkap lokasi depot">
+            <input type="text" id="damiu-alamat-pasang" class="dm-input" placeholder="Alamat lengkap lokasi pemasangan">
           </div>
 
           <div class="dm-form-row">
@@ -2134,12 +2185,12 @@
       </div>
     </div>
 
-    <!-- MODAL 2: DETAIL & KELOLA PROYEK DAMIU (3 TAB) -->
+    <!-- MODAL 2: DETAIL & KELOLA PROYEK & INSTALASI (3 TAB) -->
     <div id="modal-detail-damiu" class="modal-overlay" style="display: none;">
       <div class="modal-content dm-modal-xl">
         <div class="modal-header">
           <div>
-            <h3 id="detail-damiu-title">Detail Proyek DAMIU</h3>
+            <h3 id="detail-damiu-title">Detail Proyek &amp; Instalasi</h3>
             <div id="detail-damiu-subtitle" class="dm-muted" style="font-size:12px;"></div>
           </div>
           <button type="button" class="modal-close" onclick="window.POS_DAMIU_MUTASI.closeModal('modal-detail-damiu')">&times;</button>
@@ -2147,17 +2198,17 @@
 
         <div class="dm-tabs-bar">
           <button type="button" id="damiu-tab-btn-biaya" class="dm-tab-btn active" onclick="window.POS_DAMIU_MUTASI.switchDetailTab('biaya')">
-            1. Biaya & Material
+            1. Material &amp; Biaya
           </button>
           <button type="button" id="damiu-tab-btn-bayar" class="dm-tab-btn" onclick="window.POS_DAMIU_MUTASI.switchDetailTab('bayar')">
             2. Pembayaran Termin
           </button>
           <button type="button" id="damiu-tab-btn-margin" class="dm-tab-btn" onclick="window.POS_DAMIU_MUTASI.switchDetailTab('margin')">
-            3. Margin & Finalisasi
+            3. Margin &amp; Finalisasi
           </button>
         </div>
 
-        <!-- TAB 1: BIAYA & MATERIAL -->
+        <!-- TAB 1: MATERIAL & BIAYA -->
         <div id="damiu-tab-panel-biaya" class="dm-tab-panel">
           <form id="form-tambah-biaya-damiu" class="dm-subform">
             <div class="dm-form-row">
@@ -2168,46 +2219,67 @@
               <div class="dm-field">
                 <label>Sumber Item *</label>
                 <select id="biaya-sumber-item" class="dm-input">
-                  <option value="STOK_TOKO">STOK_TOKO (Potong Master Barang + HPP)</option>
-                  <option value="BELI_LUAR">BELI_LUAR (Belanja Material Eksternal)</option>
-                  <option value="JASA_TUKANG">JASA_TUKANG (Upah / Akomodasi Lapangan)</option>
+                  <option value="STOK_TOKO">STOK_TOKO (Tabung / Media / Sparepart Toko — Mode Batch)</option>
+                  <option value="BELI_LUAR">BELI_LUAR (Belanja Pipa / Material Luar)</option>
+                  <option value="JASA_TUKANG">JASA_TUKANG (Upah Teknisi / Akomodasi)</option>
                 </select>
               </div>
             </div>
 
-            <div id="biaya-group-stok" class="dm-field">
-              <label>Pilih Barang dari Master Barang Cabang *</label>
-              <select id="biaya-id-barang" class="dm-input"></select>
-            </div>
+            <!-- MODE BATCH STOK_TOKO (Dukung 0.5 Sak / Multi-Item) -->
+            <div id="biaya-group-stok">
+              <div class="dm-field">
+                <label>Pilih Barang / Tabung / Media dari Stok Cabang *</label>
+                <select id="biaya-id-barang" class="dm-input"></select>
+              </div>
 
-            <div class="dm-form-row dm-row-4">
-              <div class="dm-field" style="grid-column: span 2;">
-                <label>Nama Item / Jasa *</label>
-                <input type="text" id="biaya-nama-item" class="dm-input" required placeholder="Nama barang atau jasa">
-              </div>
-              <div class="dm-field">
-                <label>Qty *</label>
-                <input type="number" id="biaya-qty" class="dm-input" required min="0.1" step="any" value="1">
-              </div>
-              <div class="dm-field">
-                <label>Satuan</label>
-                <input type="text" id="biaya-satuan" class="dm-input" value="Pcs">
-              </div>
-            </div>
-
-            <div class="dm-form-row">
-              <div class="dm-field">
-                <label>Harga Satuan / HPP (Rp) *</label>
-                <input type="number" id="biaya-harga-satuan" class="dm-input" required min="0">
-              </div>
-              <div class="dm-field">
-                <label>Keterangan</label>
-                <input type="text" id="biaya-keterangan" class="dm-input" placeholder="Opsional">
-              </div>
-            </div>
-
-            <div id="biaya-group-luar" style="display: none;">
               <div class="dm-form-row">
+                <div class="dm-field">
+                  <label>Qty (Dukung Pecahan, mis. 0.5 Sak) *</label>
+                  <div style="display:flex; gap:6px; align-items:center;">
+                    <input type="number" id="biaya-stok-qty" class="dm-input" min="0.05" step="any" value="1" style="flex:1;">
+                    <button type="button" class="btn-secondary btn-sm" onclick="window.POS_DAMIU_MUTASI.setQuickBiayaQty(0.5)">0.5</button>
+                    <button type="button" class="btn-secondary btn-sm" onclick="window.POS_DAMIU_MUTASI.setQuickBiayaQty(1)">1</button>
+                  </div>
+                </div>
+                <div id="biaya-stok-hpp-wrap" class="dm-field">
+                  <label>HPP Satuan (Rp — Bos/Admin)</label>
+                  <input type="number" id="biaya-stok-hpp" class="dm-input" min="0" placeholder="Otomatis dari Master">
+                </div>
+                <div class="dm-field" style="align-self:flex-end;">
+                  <button type="button" id="btn-add-biaya-stok-item" class="btn-secondary btn-sm" style="width:100%;">
+                    <i class="fa-solid fa-plus"></i> Tambah ke Daftar
+                  </button>
+                </div>
+              </div>
+
+              <div id="biaya-stok-cart-list" class="dm-cart-box" style="margin-bottom:10px;">
+                <div class="dm-muted">Pilih tabung/media di atas lalu klik "+ Tambah ke Daftar" (bisa banyak item sekaligus).</div>
+              </div>
+            </div>
+
+            <!-- MODE SINGLE BELI_LUAR / JASA_TUKANG -->
+            <div id="biaya-group-luar" style="display: none;">
+              <div class="dm-form-row dm-row-4">
+                <div class="dm-field" style="grid-column: span 2;">
+                  <label>Nama Item / Jasa *</label>
+                  <input type="text" id="biaya-nama-item" class="dm-input" placeholder="Contoh: Pipa Rucika + Lem / Upah Pasang">
+                </div>
+                <div class="dm-field">
+                  <label>Qty *</label>
+                  <input type="number" id="biaya-qty" class="dm-input" min="0.1" step="any" value="1">
+                </div>
+                <div class="dm-field">
+                  <label>Satuan</label>
+                  <input type="text" id="biaya-satuan" class="dm-input" value="Pcs">
+                </div>
+              </div>
+
+              <div class="dm-form-row">
+                <div class="dm-field">
+                  <label>Harga Satuan / Biaya (Rp) *</label>
+                  <input type="number" id="biaya-harga-satuan" class="dm-input" min="0">
+                </div>
                 <div class="dm-field">
                   <label>Sumber Dana *</label>
                   <select id="biaya-sumber-dana" class="dm-input">
@@ -2217,6 +2289,9 @@
                     <option value="Talangan">Talangan (Belum Memotong Kas Toko)</option>
                   </select>
                 </div>
+              </div>
+
+              <div class="dm-form-row">
                 <div class="dm-field">
                   <label>Kode COA</label>
                   <select id="biaya-kode-coa" class="dm-input">
@@ -2224,11 +2299,10 @@
                     <option value="501-BELANJA_STOK">501-BELANJA_STOK (Belanja Bahan/Stok)</option>
                   </select>
                 </div>
-              </div>
-
-              <div id="biaya-group-talangan" class="dm-field" style="display: none;">
-                <label>Nama Pemilik Dana Talangan</label>
-                <input type="text" id="biaya-talangan-oleh" class="dm-input" placeholder="Contoh: Ayah / Vais / Teknisi">
+                <div id="biaya-group-talangan" class="dm-field" style="display: none;">
+                  <label>Nama Pemilik Dana Talangan</label>
+                  <input type="text" id="biaya-talangan-oleh" class="dm-input" placeholder="Contoh: Ayah / Vais / Teknisi">
+                </div>
               </div>
 
               <div class="dm-field">
@@ -2238,12 +2312,17 @@
               </div>
             </div>
 
+            <div class="dm-field">
+              <label>Keterangan (Opsional)</label>
+              <input type="text" id="biaya-keterangan" class="dm-input" placeholder="Contoh: Tabung 1 isi 0.5 karbon + 0.5 silika">
+            </div>
+
             <button type="submit" id="btn-submit-biaya-damiu" class="btn-primary btn-sm">
-              <i class="fa-solid fa-plus"></i> Tambah Biaya / Material
+              <i class="fa-solid fa-boxes-stacked"></i> Simpan Semua Material Stok
             </button>
           </form>
 
-          <h4 class="dm-section-title">Rincian Biaya & Material Tercatat</h4>
+          <h4 class="dm-section-title">Rincian Biaya &amp; Material Tercatat</h4>
           <div id="damiu-biaya-list-body" class="dm-line-list"></div>
         </div>
 
@@ -2277,16 +2356,43 @@
             </div>
             <div class="dm-form-row">
               <div class="dm-field">
+                <label>Metode Bayar *</label>
+                <select id="bayar-damiu-metode" class="dm-input">
+                  <option value="Transfer">Transfer Bank</option>
+                  <option value="Tunai">Tunai</option>
+                  <option value="QRIS">QRIS</option>
+                </select>
+              </div>
+              <div class="dm-field">
                 <label>Kode COA</label>
                 <select id="bayar-damiu-coa" class="dm-input">
+                  <option value="403-OMZET_WATER_TREATMENT">403-OMZET_WATER_TREATMENT</option>
                   <option value="402-OMZET_DAMIU">402-OMZET_DAMIU</option>
                   <option value="401-PENJUALAN">401-PENJUALAN</option>
                 </select>
               </div>
-              <div class="dm-field">
-                <label>Keterangan</label>
-                <input type="text" id="bayar-damiu-keterangan" class="dm-input" placeholder="Transfer Mandiri / Tunai">
+            </div>
+
+            <div id="bayar-damiu-mdr-box" class="info-banner-blue" style="display: none; flex-direction: column; gap: 6px; margin-bottom: 12px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:8px; flex-wrap:wrap;">
+                <label for="bayar-damiu-mdr-nominal" style="margin:0; font-weight:600;">
+                  <i class="fas fa-qrcode"></i> Potongan MDR QRIS (<span id="bayar-damiu-mdr-rule">0%</span>)
+                </label>
+                <input
+                  type="number"
+                  id="bayar-damiu-mdr-nominal"
+                  min="0"
+                  step="1"
+                  value="0"
+                  style="width: 130px; text-align: right; padding: 6px 8px; border-radius: 6px; border: 1px solid #93c5fd;"
+                >
               </div>
+              <small id="bayar-damiu-mdr-netto" style="color:#0f172a; font-weight:600;">Dana bersih masuk rekening: Rp 0</small>
+            </div>
+
+            <div class="dm-field">
+              <label>Keterangan</label>
+              <input type="text" id="bayar-damiu-keterangan" class="dm-input" placeholder="Transfer Mandiri / QRIS / Tunai">
             </div>
             <button type="submit" id="btn-submit-bayar-damiu" class="btn-primary btn-sm">
               <i class="fa-solid fa-cash-register"></i> Catat Pembayaran Customer
@@ -2301,6 +2407,9 @@
         <div id="damiu-tab-panel-margin" class="dm-tab-panel" style="display: none;">
           <div id="damiu-margin-breakdown"></div>
           <div class="dm-final-actions">
+            <button type="button" id="btn-cetak-kwitansi-proyek" class="btn-secondary">
+              <i class="fa-solid fa-receipt"></i> Cetak / Kirim Kwitansi Pelanggan
+            </button>
             <button type="button" id="btn-selesaikan-proyek-damiu" class="btn-primary">
               Tandai Proyek SELESAI (+Update Calendar)
             </button>

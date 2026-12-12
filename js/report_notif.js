@@ -248,7 +248,7 @@ window.POS_REPORT_NOTIF = (function () {
     if (!container) return;
 
     const kpi = data.kpi || {};
-    const penj = kpi.penjualan || { total: 0, ritel: 0, damiu: 0 };
+    const penj = kpi.penjualan || { total: 0, ritel: 0, damiu: 0, waterTreatment: 0 };
     const peng = kpi.pengeluaranOps || { total: 0 };
     const laba = kpi.labaBersih || { total: 0, totalHpp: 0, marginPersen: 0 };
     const uang = kpi.perputaranUang || {
@@ -368,6 +368,7 @@ window.POS_REPORT_NOTIF = (function () {
         <div class="bos-kpi-breakdown">
           <div class="bos-breakdown-row"><span>Penjualan Toko / Ritel</span><strong>${formatRp(penj.ritel)}</strong></div>
           <div class="bos-breakdown-row"><span>Proyek Pemasangan DAMIU</span><strong>${formatRp(penj.damiu)}</strong></div>
+          <div class="bos-breakdown-row"><span>Instalasi Water Treatment</span><strong>${formatRp(penj.waterTreatment)}</strong></div>
         </div>
       </div>
 

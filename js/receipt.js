@@ -1,12 +1,13 @@
 /**
  * ============================================================================
- * POS AL-KAUTSAR BUMINDO v3.0 — CETAK STRUK HIBRIDA (ANDROID + iOS)
+ * POS AL-KAUTSAR BUMINDO v3.1 — CETAK STRUK & KWITANSI HIBRIDA (ANDROID + iOS)
  * File: js/receipt.js
  * ============================================================================
  * - Android / Desktop: Web Bluetooth ESC/POS 58mm, RawBT Intent, Print/PDF, WA
  * - iOS (iPhone/iPad): Render Struk PNG lebar 384px -> navigator.share({ files })
  *   untuk aplikasi printer thermal iOS (Thermer / Print Label) atau WhatsApp,
  *   ditambah Print/PDF & Share Teks WA.
+ * - Mendukung Struk Kasir Ritel & Kwitansi Proyek/Water Treatment (tanpa HPP/media).
  */
 
 window.POS_RECEIPT = (function () {
@@ -66,7 +67,7 @@ window.POS_RECEIPT = (function () {
   }
 
   // ==========================================================================
-  // 1. RENDER TAMPILAN STRUK 58MM KE #tampilan-struk
+  // 1. RENDER TAMPILAN STRUK / KWITANSI 58MM KE #tampilan-struk
   // ==========================================================================
 
   function normalizeReceiptData(raw) {
@@ -91,10 +92,20 @@ window.POS_RECEIPT = (function () {
       raw && raw.totalBelanja !== undefined ? Number(raw.totalBelanja) : Math.max(0, subtotal - diskonTotal);
     const bayar = Number(raw && raw.bayar) || 0;
     const status = String((raw && raw.status) || "Lunas");
-    const kembalian = status === "Hutang" ? 0 : Math.max(0, bayar - totalBelanja);
-    const sisaHutang = status === "Hutang" ? Math.max(0, totalBelanja - bayar) : 0;
+    const isKwitansi = Boolean(raw && raw.isKwitansi);
+    const kembalian = status === "Hutang" || isKwitansi ? 0 : Math.max(0, bayar - totalBelanja);
+    const sisaHutang =
+      isKwitansi
+        ? Math.max(0, raw && raw.sisaHutang !== undefined ? Number(raw.sisaHutang) : totalBelanja - bayar)
+        : status === "Hutang"
+        ? Math.max(0, totalBelanja - bayar)
+        : 0;
 
     return {
+      isKwitansi,
+      judulKwitansi: String((raw && raw.judulKwitansi) || "KWITANSI PEMASANGAN"),
+      alamatPelanggan: String((raw && raw.alamatPelanggan) || ""),
+      pembayaranList: Array.isArray(raw && raw.pembayaranList) ? raw.pembayaranList : [],
       idTrx: String((raw && raw.idTrx) || "-"),
       tanggal: String((raw && raw.tanggal) || ""),
       waktu: String((raw && raw.waktu) || ""),
@@ -133,6 +144,17 @@ window.POS_RECEIPT = (function () {
         const qty = Number(it.qty) || 0;
         const harga = Number(it.harga) || 0;
         const sub = Number(it.subtotal) || qty * harga;
+        if (r.isKwitansi) {
+          return `
+            <div style="margin-bottom:5px;">
+              <div style="font-weight:bold;">${escapeHtml(it.nama)}</div>
+              <div style="display:flex; justify-content:space-between;">
+                <span>Paket Pemasangan</span>
+                <span>${formatRp(sub)}</span>
+              </div>
+            </div>
+          `;
+        }
         return `
           <div style="margin-bottom:5px;">
             <div style="font-weight:bold;">${escapeHtml(it.nama)}</div>
@@ -159,9 +181,19 @@ window.POS_RECEIPT = (function () {
         `
         : "";
 
-    const statusLine =
-      r.status === "Hutang"
-        ? `
+    const statusLine = r.isKwitansi
+      ? `
+          <div style="display:flex; justify-content:space-between;">
+            <span>Sudah Dibayar</span>
+            <span>${formatRp(r.bayar)}</span>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-weight:bold;">
+            <span>${r.sisaHutang > 0 ? "SISA TAGIHAN" : "STATUS"}</span>
+            <span>${r.sisaHutang > 0 ? formatRp(r.sisaHutang) : "LUNAS"}</span>
+          </div>
+        `
+      : r.status === "Hutang"
+      ? `
           <div style="display:flex; justify-content:space-between;">
             <span>DP / Bayar</span>
             <span>${formatRp(r.bayar)}</span>
@@ -171,7 +203,7 @@ window.POS_RECEIPT = (function () {
             <span>${formatRp(r.sisaHutang)}</span>
           </div>
         `
-        : `
+      : `
           <div style="display:flex; justify-content:space-between;">
             <span>Bayar (${escapeHtml(r.metode)})</span>
             <span>${formatRp(r.bayar)}</span>
@@ -182,19 +214,27 @@ window.POS_RECEIPT = (function () {
           </div>
         `;
 
+    const statusLabelHeader = r.isKwitansi
+      ? r.sisaHutang > 0
+        ? "BELUM LUNAS"
+        : "LUNAS"
+      : `${r.status.toUpperCase()}${r.tipeTrx === "NGAMPAS" ? " (NGAMPAS)" : ""}`;
+
     container.innerHTML = `
       <div style="text-align:center; margin-bottom:6px;">
         <div style="font-size:14px; font-weight:bold; letter-spacing:0.3px;">${escapeHtml(r.pengaturan.namaToko)}</div>
         <div style="font-size:11px;">${escapeHtml(r.pengaturan.alamatToko)}</div>
         ${r.pengaturan.telpToko ? `<div style="font-size:11px;">WA/Telp: ${escapeHtml(r.pengaturan.telpToko)}</div>` : ""}
+        ${r.isKwitansi ? `<div style="font-size:12px; font-weight:bold; margin-top:4px; letter-spacing:0.4px;">${escapeHtml(r.judulKwitansi)}</div>` : ""}
       </div>
       <div style="border-top:1px dashed #000; margin:6px 0;"></div>
       <div style="font-size:11px; line-height:1.45;">
         <div>No   : ${escapeHtml(r.idTrx)}</div>
         <div>Tgl  : ${escapeHtml(r.tanggal)} ${escapeHtml(r.waktu)}</div>
-        <div>Kasir: ${escapeHtml(r.kasir)}</div>
+        <div>${r.isKwitansi ? "Admin" : "Kasir"}: ${escapeHtml(r.kasir)}</div>
         <div>Plg  : ${escapeHtml(r.pelanggan)}</div>
-        <div>Sts  : ${escapeHtml(r.status.toUpperCase())}${r.tipeTrx === "NGAMPAS" ? " (NGAMPAS)" : ""}</div>
+        ${r.isKwitansi && r.alamatPelanggan ? `<div>Almt : ${escapeHtml(r.alamatPelanggan)}</div>` : ""}
+        <div>Sts  : ${escapeHtml(statusLabelHeader)}</div>
       </div>
       <div style="border-top:1px dashed #000; margin:6px 0;"></div>
       <div style="font-size:11px;">
@@ -204,7 +244,7 @@ window.POS_RECEIPT = (function () {
       <div style="font-size:12px; line-height:1.5;">
         ${diskonRow}
         <div style="display:flex; justify-content:space-between; font-weight:bold; font-size:13px;">
-          <span>TOTAL</span>
+          <span>${r.isKwitansi ? "NILAI KONTRAK" : "TOTAL"}</span>
           <span>${formatRp(r.totalBelanja)}</span>
         </div>
         ${statusLine}
@@ -221,6 +261,52 @@ window.POS_RECEIPT = (function () {
     if (window.POS_AUTH && typeof window.POS_AUTH.navigateTo === "function") {
       window.POS_AUTH.navigateTo("page-struk");
     }
+  }
+
+  /**
+   * Membuka Kwitansi Proyek / Instalasi Water Treatment
+   * Hanya menampilkan Nama Paket, Nilai Kontrak, Pembayaran, dan Sisa Tagihan (tanpa rincian media/HPP).
+   */
+  function openKwitansiProyek(p) {
+    if (!p) return;
+    const sess = window.POS_AUTH && typeof window.POS_AUTH.getSession === "function" ? window.POS_AUTH.getSession() : null;
+    const isWT = String(p.kategoriProyek || "").toUpperCase() === "WATER_TREATMENT";
+    const statusBayar = Number(p.sisaTagihan) <= 0 ? "Lunas" : "Hutang";
+
+    const kwitansiData = {
+      isKwitansi: true,
+      judulKwitansi: isWT ? "KWITANSI WATER TREATMENT" : "KWITANSI PROYEK DAMIU",
+      idTrx: p.proyekId || "-",
+      tanggal: p.tanggalTargetPasang || p.tanggalBuat || "",
+      waktu: "",
+      kasir: (sess && (sess.namaLengkap || sess.username)) || p.createdBy || "Admin",
+      pelanggan: p.namaPelanggan || "Pelanggan",
+      alamatPelanggan: p.alamatPasang || "",
+      noWa: p.noWa || "",
+      metode:
+        Array.isArray(p.pembayaranList) && p.pembayaranList.length > 0
+          ? p.pembayaranList[p.pembayaranList.length - 1].akunKas || "Transfer"
+          : "Kontrak",
+      status: statusBayar,
+      tipeTrx: isWT ? "WATER_TREATMENT" : "DAMIU",
+      items: [
+        {
+          nama: p.namaProyek || (isWT ? "Paket Instalasi Water Treatment" : "Paket Pemasangan DAMIU"),
+          qty: 1,
+          harga: Number(p.nilaiKontrak) || 0,
+          subtotal: Number(p.nilaiKontrak) || 0
+        }
+      ],
+      pembayaranList: Array.isArray(p.pembayaranList) ? p.pembayaranList : [],
+      subtotal: Number(p.nilaiKontrak) || 0,
+      diskonTotal: 0,
+      totalBelanja: Number(p.nilaiKontrak) || 0,
+      bayar: Number(p.totalBayarCustomer) || 0,
+      kembalian: 0,
+      sisaHutang: Math.max(0, Number(p.sisaTagihan) || 0)
+    };
+
+    openReceipt(kwitansiData);
   }
 
   // ==========================================================================
@@ -275,15 +361,23 @@ window.POS_RECEIPT = (function () {
     if (r.pengaturan.telpToko) {
       pushText("WA: " + r.pengaturan.telpToko + "\n");
     }
+    if (r.isKwitansi) {
+      pushBytes([0x1b, 0x45, 0x01]);
+      wrapCenter32(r.judulKwitansi).forEach((ln) => pushText(ln + "\n"));
+      pushBytes([0x1b, 0x45, 0x00]);
+    }
 
     // Info Transaksi (Left)
     pushBytes([0x1b, 0x61, 0x00]); // Left
     pushText(DASH);
     pushText(`No   : ${r.idTrx}\n`);
     pushText(`Tgl  : ${r.tanggal} ${r.waktu}\n`);
-    pushText(`Kasir: ${r.kasir}\n`);
+    pushText(`${r.isKwitansi ? "Admin" : "Kasir"}: ${r.kasir}\n`);
     pushText(`Plg  : ${r.pelanggan}\n`);
-    pushText(`Sts  : ${r.status.toUpperCase()}\n`);
+    if (r.isKwitansi && r.alamatPelanggan) {
+      pushText(`Almt : ${String(r.alamatPelanggan).slice(0, 25)}\n`);
+    }
+    pushText(`Sts  : ${r.isKwitansi ? (r.sisaHutang > 0 ? "BELUM LUNAS" : "LUNAS") : r.status.toUpperCase()}\n`);
     pushText(DASH);
 
     // Item
@@ -292,7 +386,11 @@ window.POS_RECEIPT = (function () {
       const harga = Number(it.harga) || 0;
       const sub = Number(it.subtotal) || qty * harga;
       pushText(String(it.nama || "").slice(0, 32) + "\n");
-      pushText(padLine32(`${qty}x ${harga.toLocaleString("id-ID")}`, sub.toLocaleString("id-ID")) + "\n");
+      if (r.isKwitansi) {
+        pushText(padLine32("Paket Pemasangan", sub.toLocaleString("id-ID")) + "\n");
+      } else {
+        pushText(padLine32(`${qty}x ${harga.toLocaleString("id-ID")}`, sub.toLocaleString("id-ID")) + "\n");
+      }
     });
 
     pushText(DASH);
@@ -303,10 +401,18 @@ window.POS_RECEIPT = (function () {
     }
 
     pushBytes([0x1b, 0x45, 0x01]); // Bold ON
-    pushText(padLine32("TOTAL", formatRp(r.totalBelanja)) + "\n");
+    pushText(padLine32(r.isKwitansi ? "NILAI KONTRAK" : "TOTAL", formatRp(r.totalBelanja)) + "\n");
     pushBytes([0x1b, 0x45, 0x00]); // Bold OFF
 
-    if (r.status === "Hutang") {
+    if (r.isKwitansi) {
+      pushText(padLine32("Sudah Dibayar", formatRp(r.bayar)) + "\n");
+      pushText(
+        padLine32(
+          r.sisaHutang > 0 ? "SISA TAGIHAN" : "STATUS",
+          r.sisaHutang > 0 ? formatRp(r.sisaHutang) : "LUNAS"
+        ) + "\n"
+      );
+    } else if (r.status === "Hutang") {
       pushText(padLine32("DP/Bayar", formatRp(r.bayar)) + "\n");
       pushText(padLine32("SISA HUTANG", formatRp(r.sisaHutang)) + "\n");
     } else {
@@ -436,12 +542,20 @@ window.POS_RECEIPT = (function () {
     if (r.pengaturan.telpToko) {
       lines.push({ text: "WA: " + r.pengaturan.telpToko, align: "center" });
     }
+    if (r.isKwitansi) {
+      lines.push({ text: r.judulKwitansi, bold: true, align: "center" });
+    }
     lines.push({ text: "--------------------------------" });
     lines.push({ text: `No   : ${r.idTrx}` });
     lines.push({ text: `Tgl  : ${r.tanggal} ${r.waktu}` });
-    lines.push({ text: `Kasir: ${r.kasir}` });
+    lines.push({ text: `${r.isKwitansi ? "Admin" : "Kasir"}: ${r.kasir}` });
     lines.push({ text: `Plg  : ${r.pelanggan}` });
-    lines.push({ text: `Sts  : ${r.status.toUpperCase()}` });
+    if (r.isKwitansi && r.alamatPelanggan) {
+      lines.push({ text: `Almt : ${String(r.alamatPelanggan).slice(0, 25)}` });
+    }
+    lines.push({
+      text: `Sts  : ${r.isKwitansi ? (r.sisaHutang > 0 ? "BELUM LUNAS" : "LUNAS") : r.status.toUpperCase()}`
+    });
     lines.push({ text: "--------------------------------" });
 
     r.items.forEach((it) => {
@@ -450,7 +564,9 @@ window.POS_RECEIPT = (function () {
       const sub = Number(it.subtotal) || qty * harga;
       lines.push({ text: String(it.nama || "").slice(0, 32), bold: true });
       lines.push({
-        text: padLine32(`${qty}x ${harga.toLocaleString("id-ID")}`, sub.toLocaleString("id-ID"))
+        text: r.isKwitansi
+          ? padLine32("Paket Pemasangan", sub.toLocaleString("id-ID"))
+          : padLine32(`${qty}x ${harga.toLocaleString("id-ID")}`, sub.toLocaleString("id-ID"))
       });
     });
 
@@ -459,8 +575,20 @@ window.POS_RECEIPT = (function () {
       lines.push({ text: padLine32("Subtotal", formatRp(r.subtotal)) });
       lines.push({ text: padLine32("Diskon", "-" + formatRp(r.diskonTotal)) });
     }
-    lines.push({ text: padLine32("TOTAL", formatRp(r.totalBelanja)), bold: true });
-    if (r.status === "Hutang") {
+    lines.push({
+      text: padLine32(r.isKwitansi ? "NILAI KONTRAK" : "TOTAL", formatRp(r.totalBelanja)),
+      bold: true
+    });
+    if (r.isKwitansi) {
+      lines.push({ text: padLine32("Sudah Dibayar", formatRp(r.bayar)) });
+      lines.push({
+        text: padLine32(
+          r.sisaHutang > 0 ? "SISA TAGIHAN" : "STATUS",
+          r.sisaHutang > 0 ? formatRp(r.sisaHutang) : "LUNAS"
+        ),
+        bold: true
+      });
+    } else if (r.status === "Hutang") {
       lines.push({ text: padLine32("DP/Bayar", formatRp(r.bayar)) });
       lines.push({ text: padLine32("SISA HUTANG", formatRp(r.sisaHutang)), bold: true });
     } else {
@@ -556,14 +684,15 @@ window.POS_RECEIPT = (function () {
     try {
       const pngBlob = await buildThermalPngBlob384();
       const safeId = currentReceipt.idTrx.replace(/[^a-zA-Z0-9_-]/g, "");
-      const fileName = `Struk-${safeId || "AlKautsar"}.png`;
+      const filePrefix = currentReceipt.isKwitansi ? "Kwitansi" : "Struk";
+      const fileName = `${filePrefix}-${safeId || "AlKautsar"}.png`;
       const pngFile = new File([pngBlob], fileName, { type: "image/png" });
 
       if (navigator.canShare && navigator.canShare({ files: [pngFile] })) {
         await navigator.share({
           files: [pngFile],
-          title: `Struk ${currentReceipt.idTrx}`,
-          text: `Struk Belanja ${currentReceipt.pengaturan.namaToko}`
+          title: `${filePrefix} ${currentReceipt.idTrx}`,
+          text: `${filePrefix} ${currentReceipt.pengaturan.namaToko}`
         });
       } else {
         // Fallback unduh PNG jika browser tidak mendukung Web Share file
@@ -615,17 +744,26 @@ window.POS_RECEIPT = (function () {
         const qty = Number(it.qty) || 0;
         const harga = Number(it.harga) || 0;
         const sub = Number(it.subtotal) || qty * harga;
+        if (r.isKwitansi) {
+          return `• *${it.nama}*\n  Nilai Kontrak: ${formatRp(sub)}`;
+        }
         return `• ${it.nama}\n  ${qty} x ${formatRp(harga)} = ${formatRp(sub)}`;
       })
       .join("\n");
 
     let pesan = `*${r.pengaturan.namaToko}*\n`;
     pesan += `${r.pengaturan.alamatToko}\n`;
+    if (r.isKwitansi) {
+      pesan += `*${r.judulKwitansi}*\n`;
+    }
     pesan += `----------------------------\n`;
-    pesan += `No Nota : ${r.idTrx}\n`;
-    pesan += `Tanggal : ${r.tanggal} ${r.waktu}\n`;
+    pesan += `${r.isKwitansi ? "No Proyek" : "No Nota"} : ${r.idTrx}\n`;
+    pesan += `Tanggal  : ${r.tanggal} ${r.waktu}\n`;
     pesan += `Pelanggan: ${r.pelanggan}\n`;
-    pesan += `Status  : *${r.status.toUpperCase()}*\n`;
+    if (r.isKwitansi && r.alamatPelanggan) {
+      pesan += `Alamat   : ${r.alamatPelanggan}\n`;
+    }
+    pesan += `Status   : *${r.isKwitansi ? (r.sisaHutang > 0 ? "BELUM LUNAS" : "LUNAS") : r.status.toUpperCase()}*\n`;
     pesan += `----------------------------\n`;
     pesan += `${itemLines}\n`;
     pesan += `----------------------------\n`;
@@ -633,8 +771,15 @@ window.POS_RECEIPT = (function () {
       pesan += `Subtotal: ${formatRp(r.subtotal)}\n`;
       pesan += `Diskon  : -${formatRp(r.diskonTotal)}\n`;
     }
-    pesan += `*TOTAL  : ${formatRp(r.totalBelanja)}*\n`;
-    if (r.status === "Hutang") {
+    pesan += `*${r.isKwitansi ? "NILAI KONTRAK" : "TOTAL"} : ${formatRp(r.totalBelanja)}*\n`;
+    if (r.isKwitansi) {
+      pesan += `Sudah Dibayar: ${formatRp(r.bayar)}\n`;
+      if (r.sisaHutang > 0) {
+        pesan += `*SISA TAGIHAN: ${formatRp(r.sisaHutang)}*\n`;
+      } else {
+        pesan += `*STATUS: LUNAS*\n`;
+      }
+    } else if (r.status === "Hutang") {
       pesan += `DP/Bayar: ${formatRp(r.bayar)}\n`;
       pesan += `*SISA HUTANG: ${formatRp(r.sisaHutang)}*\n`;
     } else {
@@ -658,6 +803,7 @@ window.POS_RECEIPT = (function () {
   return {
     renderReceipt,
     openReceipt,
+    openKwitansiProyek,
     printBluetoothEscPos,
     printRawBT,
     shareOrPrintIosPng,

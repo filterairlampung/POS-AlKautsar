@@ -1,15 +1,17 @@
 /**
  * ============================================================================
- * POS AL-KAUTSAR BUMINDO v3.2 — FRONTEND MODUL PROYEK DAMIU & MUTASI CABANG
+ * POS AL-KAUTSAR BUMINDO v3.3 — FRONTEND MODUL PROYEK & INSTALASI + MUTASI
  * File: js/damiu_mutasi.js
  * ============================================================================
  * Fitur:
- * - Proyek DAMIU: daftar proyek, buat/edit (+link pelanggan & Calendar),
- *   kelola biaya (STOK_TOKO / BELI_LUAR / JASA_TUKANG + kompresi foto nota <200KB
- *   + Talangan/Reimburse), pembayaran termin, kalkulasi margin real-time, void aman.
- * - Mutasi Antar Cabang: tab Antrean Masuk / Dikirim / Riwayat, form transfer STOK
- *   (multi-item + cek stok asal) & KAS (COA 199-MUTASI_CABANG), verifikasi terima & batal.
- * - Anti-Bug Cache Modal: seluruh buka/tutup modal memakai fallback inline display.
+ * - Proyek & Instalasi (DAMIU & Water Treatment):
+ *   * Filter kategori & status, buat/edit (+link pelanggan & Google Calendar)
+ *   * Input material STOK_TOKO mode batch (mendukung pecahan 0.5 sak + tombol cepat)
+ *   * Biaya BELI_LUAR & JASA_TUKANG + kompresi foto nota <200KB + Talangan/Reimburse
+ *   * Pembayaran multi-termin (DP cash / pelunasan QRIS atau TF) + tombol cepat "Lunasi Sisa"
+ *   * RBAC ketat: Karyawan & Manajer tanpa HPP/Margin; Bos & Admin penuh
+ *   * Cetak / Kirim Kwitansi Pelanggan tanpa rincian media/HPP
+ * - Mutasi Antar Cabang: tab Antrean Masuk / Dikirim / Riwayat, STOK & KAS (COA 199).
  */
 
 window.POS_DAMIU_MUTASI = (function () {
@@ -24,6 +26,7 @@ window.POS_DAMIU_MUTASI = (function () {
     barangList: [],
     barangLoadedForBranch: "",
     pelangganLoadedForBranch: "",
+    biayaStokCart: [],
     mutasiList: [],
     mutasiCounts: {
       perluVerifikasiMasuk: 0,
@@ -31,6 +34,7 @@ window.POS_DAMIU_MUTASI = (function () {
       diterima: 0,
       batal: 0
     },
+    bayarProyekMdrManual: false,
     mutasiTab: "MASUK", // MASUK | KELUAR | RIWAYAT
     mutasiCart: [],
     notaBase64: "",
@@ -39,7 +43,7 @@ window.POS_DAMIU_MUTASI = (function () {
   };
 
   // ==========================================================================
-  // UTILITAS UMUM, FORMATTER, MODAL ANTI-CACHE & KOMPRESI FOTO CANVAS
+  // UTILITAS UMUM, FORMATTER, RBAC, MODAL ANTI-CACHE & KOMPRESI FOTO CANVAS
   // ==========================================================================
 
   function $(id) {
@@ -61,6 +65,10 @@ window.POS_DAMIU_MUTASI = (function () {
     return sign + "Rp " + Math.abs(n).toLocaleString("id-ID");
   }
 
+  function roundQty(val) {
+    return Math.round((Number(val) || 0) * 100) / 100;
+  }
+
   function todayWIB() {
     const now = new Date();
     const utc = now.getTime() + now.getTimezoneOffset() * 60000;
@@ -80,6 +88,19 @@ window.POS_DAMIU_MUTASI = (function () {
   function getActiveBranch() {
     const s = getSession();
     return s && s.activeCabang ? String(s.activeCabang).toLowerCase() : "";
+  }
+
+  function canSeeHppMargin() {
+    const s = getSession();
+    return Boolean(s && (s.activeRole === "Bos" || s.activeRole === "Admin"));
+  }
+
+  function canVoidProyek() {
+    return Boolean(
+      window.POS_AUTH &&
+        typeof window.POS_AUTH.canVoid === "function" &&
+        window.POS_AUTH.canVoid()
+    );
   }
 
   function notify(msg, type = "info") {
@@ -190,7 +211,6 @@ window.POS_DAMIU_MUTASI = (function () {
       return state.barangList;
     }
 
-    // Coba ambil dari cache global jika sudah dimuat app.js
     const globalBarang =
       (window.POS_STATE && Array.isArray(window.POS_STATE.masterBarang) && window.POS_STATE.masterBarang) ||
       (window.POS_APP && typeof window.POS_APP.getMasterBarang === "function" && window.POS_APP.getMasterBarang()) ||
@@ -217,7 +237,7 @@ window.POS_DAMIU_MUTASI = (function () {
         idBarang: String(b.idBarang || b["ID Barang"] || b.id || "").trim(),
         namaBarang: String(b.namaBarang || b["Nama Barang"] || b.nama || "").trim(),
         satuan: String(b.satuan || b["Satuan"] || "Pcs").trim(),
-        stok: Math.round(Number(b.stok ?? b["Stok Saat Ini"] ?? b.stokSaatIni ?? 0)),
+        stok: roundQty(b.stok ?? b["Stok Saat Ini"] ?? b.stokSaatIni ?? 0),
         hargaModal: Math.round(Number(b.hargaModal ?? b["Harga Modal"] ?? b.hpp ?? 0)),
         hargaJual: Math.round(Number(b.hargaJual ?? b["Harga Jual"] ?? b.harga ?? 0))
       }))
@@ -243,7 +263,7 @@ window.POS_DAMIU_MUTASI = (function () {
   }
 
   // ==========================================================================
-  // BAGIAN 1: HALAMAN PROYEK DAMIU (#page-damiu)
+  // BAGIAN 1: HALAMAN PROYEK & INSTALASI (#page-damiu)
   // ==========================================================================
 
   async function loadDamiuPage() {
@@ -258,27 +278,28 @@ window.POS_DAMIU_MUTASI = (function () {
           <div class="dm-empty-state">
             <i class="fa-solid fa-code-branch"></i>
             <p><strong>Pilih Cabang Operasional (Korpri / Pringsewu)</strong></p>
-            <p class="dm-muted">Sesuai aturan akuntansi, 1 Proyek DAMIU wajib dibukukan pada 1 cabang pelaksana utama.</p>
+            <p class="dm-muted">Sesuai aturan akuntansi, 1 Proyek / Instalasi wajib dibukukan pada 1 cabang pelaksana utama.</p>
           </div>`;
       }
       return;
     }
 
     if (listEl) {
-      listEl.innerHTML = `<div class="dm-loading"><i class="fa-solid fa-spinner fa-spin"></i> Memuat data Proyek DAMIU (${escHtml(branch.toUpperCase())})...</div>`;
+      listEl.innerHTML = `<div class="dm-loading"><i class="fa-solid fa-spinner fa-spin"></i> Memuat data Proyek &amp; Instalasi (${escHtml(branch.toUpperCase())})...</div>`;
     }
 
+    const kategoriProyek = ($("damiu-filter-kategori") && $("damiu-filter-kategori").value) || "";
     const status = ($("damiu-filter-status") && $("damiu-filter-status").value) || "";
     const keyword = ($("damiu-filter-keyword") && $("damiu-filter-keyword").value.trim()) || "";
 
     const [res] = await Promise.all([
-      window.POS_API.getDaftarProyekDAMIU({ status, keyword }),
+      window.POS_API.getDaftarProyekDAMIU({ kategoriProyek, status, keyword }),
       ensurePelangganList(false),
       ensureMasterBarang(false)
     ]);
 
     if (!res || !res.sukses) {
-      const errMsg = (res && res.pesan) || "Gagal memuat daftar proyek DAMIU.";
+      const errMsg = (res && res.pesan) || "Gagal memuat daftar proyek & instalasi.";
       if (listEl) listEl.innerHTML = `<div class="dm-error-box">${escHtml(errMsg)}</div>`;
       return;
     }
@@ -300,6 +321,22 @@ window.POS_DAMIU_MUTASI = (function () {
     const el = $("damiu-summary-cards");
     if (!el || !state.proyekSummary) return;
     const s = state.proyekSummary;
+    const showMargin = canSeeHppMargin() && s.bolehLihatMargin !== false;
+
+    const cardKe4 = showMargin
+      ? `
+        <div class="dm-stat-card dm-stat-good">
+          <span class="dm-stat-label">Estimasi Margin Total</span>
+          <strong class="dm-stat-value">${formatRp(s.totalEstimasiMargin)}</strong>
+          ${s.totalTalanganBelumReimburse > 0 ? `<small class="dm-talangan-alert">Talangan belum reimburse: ${formatRp(s.totalTalanganBelumReimburse)}</small>` : ""}
+        </div>`
+      : `
+        <div class="dm-stat-card dm-stat-good">
+          <span class="dm-stat-label">Total Sudah Dibayar</span>
+          <strong class="dm-stat-value">${formatRp(s.totalBayarCustomer)}</strong>
+          ${s.totalTalanganBelumReimburse > 0 ? `<small class="dm-talangan-alert">Talangan belum reimburse: ${formatRp(s.totalTalanganBelumReimburse)}</small>` : ""}
+        </div>`;
+
     el.innerHTML = `
       <div class="dm-stat-card">
         <span class="dm-stat-label">Proyek Aktif / Selesai</span>
@@ -313,11 +350,7 @@ window.POS_DAMIU_MUTASI = (function () {
         <span class="dm-stat-label">Sisa Tagihan Customer</span>
         <strong class="dm-stat-value">${formatRp(s.totalSisaTagihan)}</strong>
       </div>
-      <div class="dm-stat-card dm-stat-good">
-        <span class="dm-stat-label">Estimasi Margin Total</span>
-        <strong class="dm-stat-value">${formatRp(s.totalEstimasiMargin)}</strong>
-        ${s.totalTalanganBelumReimburse > 0 ? `<small class="dm-talangan-alert">Talangan belum reimburse: ${formatRp(s.totalTalanganBelumReimburse)}</small>` : ""}
-      </div>
+      ${cardKe4}
     `;
   }
 
@@ -329,16 +362,20 @@ window.POS_DAMIU_MUTASI = (function () {
       el.innerHTML = `
         <div class="dm-empty-state">
           <i class="fa-solid fa-water"></i>
-          <p>Belum ada Proyek DAMIU pada filter ini.</p>
+          <p>Belum ada Proyek / Instalasi pada filter ini.</p>
           <button type="button" class="btn-primary" onclick="window.POS_DAMIU_MUTASI.openProyekModal()">
-            <i class="fa-solid fa-plus"></i> Buat Proyek DAMIU Baru
+            <i class="fa-solid fa-plus"></i> Buat Proyek / Instalasi Baru
           </button>
         </div>`;
       return;
     }
 
+    const showMarginGlobal = canSeeHppMargin();
+
     el.innerHTML = state.proyekList
       .map((p) => {
+        const isWT = p.kategoriProyek === "WATER_TREATMENT";
+        const showMargin = showMarginGlobal && p.bolehLihatMargin !== false && p.marginProyek !== undefined;
         const badgeClass =
           p.status === "SELESAI"
             ? "dm-badge-success"
@@ -347,7 +384,30 @@ window.POS_DAMIU_MUTASI = (function () {
               : p.status === "BATAL"
                 ? "dm-badge-danger"
                 : "dm-badge-warn";
-        const marginClass = p.marginProyek >= 0 ? "dm-text-good" : "dm-text-danger";
+        const katBadge = isWT
+          ? `<span class="dm-badge dm-badge-success">Water Treatment</span>`
+          : `<span class="dm-badge dm-badge-info">DAMIU</span>`;
+        const marginClass = Number(p.marginProyek) >= 0 ? "dm-text-good" : "dm-text-danger";
+
+        const extraMetrics = showMargin
+          ? `
+              <div>
+                <span>Modal Internal + Luar</span>
+                <strong>${formatRp((Number(p.totalModalInternal) || 0) + (Number(p.totalBiayaLuar) || 0))}</strong>
+              </div>
+              <div>
+                <span>Estimasi Margin</span>
+                <strong class="${marginClass}">${formatRp(p.marginProyek)} (${p.marginPersen}%)</strong>
+              </div>`
+          : `
+              <div>
+                <span>Biaya Luar &amp; Jasa</span>
+                <strong>${formatRp(p.totalBiayaLuar)}</strong>
+              </div>
+              <div>
+                <span>Material Terpakai</span>
+                <strong>${(p.biayaList || []).filter((x) => x.sumberItem === "STOK_TOKO").length} item stok</strong>
+              </div>`;
 
         return `
           <div class="dm-project-card">
@@ -360,7 +420,10 @@ window.POS_DAMIU_MUTASI = (function () {
                   ${p.alamatPasang ? ` &bull; <i class="fa-solid fa-location-dot"></i> ${escHtml(p.alamatPasang)}` : ""}
                 </div>
               </div>
-              <span class="dm-badge ${badgeClass}">${escHtml(p.status)}</span>
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
+                ${katBadge}
+                <span class="dm-badge ${badgeClass}">${escHtml(p.status)}</span>
+              </div>
             </div>
 
             <div class="dm-metrics-grid">
@@ -372,24 +435,20 @@ window.POS_DAMIU_MUTASI = (function () {
                 <span>Sudah Dibayar / Sisa</span>
                 <strong>${formatRp(p.totalBayarCustomer)} <small class="${p.sisaTagihan > 0 ? "dm-text-warn" : "dm-text-good"}">(Sisa ${formatRp(p.sisaTagihan)})</small></strong>
               </div>
-              <div>
-                <span>Modal Internal + Luar</span>
-                <strong>${formatRp(p.totalModalInternal + p.totalBiayaLuar)}</strong>
-              </div>
-              <div>
-                <span>Estimasi Margin</span>
-                <strong class="${marginClass}">${formatRp(p.marginProyek)} (${p.marginPersen}%)</strong>
-              </div>
+              ${extraMetrics}
             </div>
 
             ${p.totalTalanganBelumReimburse > 0 ? `<div class="dm-inline-alert"><i class="fa-solid fa-triangle-exclamation"></i> Ada dana Talangan belum di-reimburse: <strong>${formatRp(p.totalTalanganBelumReimburse)}</strong></div>` : ""}
 
             <div class="dm-card-actions">
               <button type="button" class="btn-primary btn-sm" onclick="window.POS_DAMIU_MUTASI.openDetailProyek('${escHtml(p.proyekId)}')">
-                <i class="fa-solid fa-folder-open"></i> Kelola Biaya, Termin & Margin
+                <i class="fa-solid fa-folder-open"></i> ${showMargin ? "Kelola Biaya, Termin & Margin" : "Kelola Material & Termin"}
+              </button>
+              <button type="button" class="btn-secondary btn-sm" onclick="window.POS_DAMIU_MUTASI.cetakKwitansiProyek('${escHtml(p.proyekId)}')">
+                <i class="fa-solid fa-receipt"></i> Kwitansi
               </button>
               <button type="button" class="btn-secondary btn-sm" onclick="window.POS_DAMIU_MUTASI.openProyekModal('${escHtml(p.proyekId)}')">
-                <i class="fa-solid fa-pen"></i> Edit Header
+                <i class="fa-solid fa-pen"></i> Edit
               </button>
               ${p.noWa ? `<a class="btn-outline btn-sm" target="_blank" rel="noopener" href="https://wa.me/${escHtml(p.noWa)}"><i class="fa-brands fa-whatsapp"></i> WA</a>` : ""}
               ${p.mapsUrl ? `<a class="btn-outline btn-sm" target="_blank" rel="noopener" href="${escHtml(p.mapsUrl)}"><i class="fa-solid fa-map-location-dot"></i> Maps</a>` : ""}
@@ -400,7 +459,7 @@ window.POS_DAMIU_MUTASI = (function () {
   }
 
   // ==========================================================================
-  // MODAL BUAT / EDIT HEADER PROYEK DAMIU
+  // MODAL BUAT / EDIT HEADER PROYEK & INSTALASI
   // ==========================================================================
 
   async function openProyekModal(proyekId = "") {
@@ -419,8 +478,13 @@ window.POS_DAMIU_MUTASI = (function () {
     }
 
     const existing = proyekId ? state.proyekList.find((x) => x.proyekId === proyekId) : null;
-    $("damiu-modal-title").textContent = existing ? "Edit Proyek DAMIU (" + existing.proyekId + ")" : "Buat Proyek DAMIU Baru";
+    $("damiu-modal-title").textContent = existing
+      ? "Edit Proyek / Instalasi (" + existing.proyekId + ")"
+      : "Buat Proyek / Instalasi Baru";
     $("damiu-proyek-id").value = existing ? existing.proyekId : "";
+    if ($("damiu-kategori-proyek")) {
+      $("damiu-kategori-proyek").value = existing ? existing.kategoriProyek || "DAMIU" : "WATER_TREATMENT";
+    }
     $("damiu-pelanggan-id").value = existing ? existing.pelangganId : "";
     $("damiu-nama-pelanggan").value = existing ? existing.namaPelanggan : "";
     $("damiu-no-wa").value = existing ? existing.noWa : "";
@@ -452,6 +516,7 @@ window.POS_DAMIU_MUTASI = (function () {
     const btn = $("btn-simpan-proyek-damiu");
     const payload = {
       proyekId: $("damiu-proyek-id").value.trim(),
+      kategoriProyek: ($("damiu-kategori-proyek") && $("damiu-kategori-proyek").value) || "DAMIU",
       pelangganId: $("damiu-pelanggan-id").value.trim(),
       namaPelanggan: $("damiu-nama-pelanggan").value.trim(),
       noWa: $("damiu-no-wa").value.trim(),
@@ -466,7 +531,7 @@ window.POS_DAMIU_MUTASI = (function () {
     };
 
     if (!payload.namaPelanggan || !payload.namaProyek) {
-      notify("Nama pelanggan dan nama/paket proyek wajib diisi.", "error");
+      notify("Nama pelanggan dan nama/paket pemasangan wajib diisi.", "error");
       return;
     }
 
@@ -483,17 +548,17 @@ window.POS_DAMIU_MUTASI = (function () {
     }
 
     if (!res || !res.sukses) {
-      notify((res && res.pesan) || "Gagal menyimpan proyek DAMIU.", "error");
+      notify((res && res.pesan) || "Gagal menyimpan proyek.", "error");
       return;
     }
 
-    notify(res.pesan || "Proyek DAMIU berhasil disimpan.", "success");
+    notify(res.pesan || "Proyek berhasil disimpan.", "success");
     closeModal("modal-proyek-damiu");
     await loadDamiuPage();
   }
 
   // ==========================================================================
-  // MODAL DETAIL & KELOLA PROYEK (3 TAB: BIAYA, TERMIN, MARGIN & FINALISASI)
+  // MODAL DETAIL & KELOLA PROYEK (3 TAB: MATERIAL/BIAYA, TERMIN, FINALISASI)
   // ==========================================================================
 
   async function openDetailProyek(proyekId) {
@@ -521,24 +586,44 @@ window.POS_DAMIU_MUTASI = (function () {
     const p = state.proyekList.find((x) => x.proyekId === proyekId);
     if (!p) return;
 
+    const showMargin = canSeeHppMargin() && p.bolehLihatMargin !== false && p.marginProyek !== undefined;
+    const bolehVoid = canVoidProyek() && p.canVoid !== false;
+    const katLabel = p.kategoriProyek === "WATER_TREATMENT" ? "Water Treatment" : "Proyek DAMIU";
+
     $("detail-damiu-title").textContent = `${p.namaProyek} — ${p.namaPelanggan}`;
-    $("detail-damiu-subtitle").textContent = `${p.proyekId} | Status: ${p.status} | Target Pasang: ${p.tanggalTargetPasang || "-"}`;
+    $("detail-damiu-subtitle").textContent = `${p.proyekId} | ${katLabel} | Status: ${p.status} | Target Pasang: ${p.tanggalTargetPasang || "-"}`;
+
+    if ($("damiu-tab-btn-margin")) {
+      $("damiu-tab-btn-margin").textContent = showMargin ? "3. Margin & Finalisasi" : "3. Status & Finalisasi";
+    }
+    if ($("btn-void-proyek-damiu")) {
+      $("btn-void-proyek-damiu").style.display = bolehVoid ? "inline-flex" : "none";
+    }
 
     // Render Tab 1: Daftar Biaya & Material
     const biayaBody = $("damiu-biaya-list-body");
     if (biayaBody) {
       if (!p.biayaList || !p.biayaList.length) {
-        biayaBody.innerHTML = `<div class="dm-muted" style="padding:12px 0;">Belum ada rincian biaya/material pada proyek ini.</div>`;
+        biayaBody.innerHTML = `<div class="dm-muted" style="padding:12px 0;">Belum ada rincian material/biaya pada proyek ini.</div>`;
       } else {
         biayaBody.innerHTML = p.biayaList
           .map((b) => {
+            const isStok = b.sumberItem === "STOK_TOKO";
+            const hideHarga = isStok && (!showMargin || b.hargaSatuan === null || b.subtotal === null);
             const isTalanganBelum = b.sumberDana === "Talangan" && b.statusReimburse === "BELUM";
-            const sumberBadge =
-              b.sumberItem === "STOK_TOKO"
-                ? `<span class="dm-badge dm-badge-info">Stok Toko</span>`
-                : b.sumberItem === "JASA_TUKANG"
-                  ? `<span class="dm-badge dm-badge-warn">Jasa Tukang</span>`
-                  : `<span class="dm-badge dm-badge-neutral">Beli Luar</span>`;
+            const sumberBadge = isStok
+              ? `<span class="dm-badge dm-badge-info">Stok Toko</span>`
+              : b.sumberItem === "JASA_TUKANG"
+                ? `<span class="dm-badge dm-badge-warn">Jasa Tukang</span>`
+                : `<span class="dm-badge dm-badge-neutral">Beli Luar</span>`;
+
+            const qtyDetail = hideHarga
+              ? `(${b.qty} ${escHtml(b.satuan)})`
+              : `(${b.qty} ${escHtml(b.satuan)} &times; ${formatRp(b.hargaSatuan)})`;
+
+            const rightAmountHtml = hideHarga
+              ? `<span class="dm-badge dm-badge-info">Stok Terpotong</span>`
+              : `<strong>${formatRp(b.subtotal)}</strong>`;
 
             return `
               <div class="dm-line-item">
@@ -546,21 +631,21 @@ window.POS_DAMIU_MUTASI = (function () {
                   <div>
                     ${sumberBadge}
                     <strong>${escHtml(b.namaItem)}</strong>
-                    <span class="dm-muted">(${b.qty} ${escHtml(b.satuan)} &times; ${formatRp(b.hargaSatuan)})</span>
+                    <span class="dm-muted">${qtyDetail}</span>
                   </div>
                   <div class="dm-line-meta">
                     <span>Tgl: ${escHtml(b.tanggal)}</span> &bull;
-                    <span>Sumber Dana: <strong>${escHtml(b.sumberDana)}</strong></span>
+                    <span>Sumber: <strong>${escHtml(b.sumberDana)}</strong></span>
                     ${b.sumberDana === "Talangan" ? ` &bull; <span>Oleh: ${escHtml(b.talanganOleh || "-")} (${b.statusReimburse === "SUDAH" ? "Sudah Reimburse" : "BELUM Reimburse"})</span>` : ""}
                     ${b.keterangan ? ` &bull; <span>${escHtml(b.keterangan)}</span>` : ""}
                   </div>
                 </div>
                 <div class="dm-line-right">
-                  <strong>${formatRp(b.subtotal)}</strong>
+                  ${rightAmountHtml}
                   <div class="dm-line-actions">
                     ${b.buktiNotaUrl ? `<a href="${escHtml(b.buktiNotaUrl)}" target="_blank" rel="noopener" class="btn-outline btn-xs"><i class="fa-solid fa-image"></i> Nota</a>` : ""}
                     ${isTalanganBelum ? `<button type="button" class="btn-warn btn-xs" onclick="window.POS_DAMIU_MUTASI.openReimburseModal('${escHtml(b.biayaId)}', ${b.subtotal}, '${escHtml(b.namaItem)}')"><i class="fa-solid fa-money-bill-transfer"></i> Reimburse</button>` : ""}
-                    ${p.status !== "BATAL" ? `<button type="button" class="btn-danger-outline btn-xs" onclick="window.POS_DAMIU_MUTASI.voidBiaya('${escHtml(b.biayaId)}')"><i class="fa-solid fa-ban"></i> Void</button>` : ""}
+                    ${bolehVoid && p.status !== "BATAL" ? `<button type="button" class="btn-danger-outline btn-xs" onclick="window.POS_DAMIU_MUTASI.voidBiaya('${escHtml(b.biayaId)}')"><i class="fa-solid fa-ban"></i> Void</button>` : ""}
                   </div>
                 </div>
               </div>`;
@@ -569,10 +654,24 @@ window.POS_DAMIU_MUTASI = (function () {
       }
     }
 
-    // Render Tab 2: Pembayaran Termin Customer
+    // Render Tab 2: Pembayaran Termin Customer (+ Tombol Cepat "Lunasi Sisa")
     const bayarListEl = $("damiu-bayar-list-body");
     if (bayarListEl) {
-      $("damiu-bayar-sisa-hint").textContent = `Sisa Tagihan Saat Ini: ${formatRp(p.sisaTagihan)}`;
+      const sisaHintEl = $("damiu-bayar-sisa-hint");
+      if (sisaHintEl) {
+        if (p.sisaTagihan > 0) {
+          sisaHintEl.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; width:100%;">
+              <span>Sisa Tagihan Saat Ini: <strong>${formatRp(p.sisaTagihan)}</strong></span>
+              <button type="button" class="btn-primary btn-xs" onclick="window.POS_DAMIU_MUTASI.fillLunasiSisa()">
+                <i class="fa-solid fa-check-double"></i> Lunasi Sisa
+              </button>
+            </div>`;
+        } else {
+          sisaHintEl.innerHTML = `<span>Status Pembayaran: <strong class="dm-text-good">LUNAS 100%</strong></span>`;
+        }
+      }
+
       if (!p.pembayaranList || !p.pembayaranList.length) {
         bayarListEl.innerHTML = `<div class="dm-muted" style="padding:12px 0;">Belum ada pembayaran DP/termin yang tercatat.</div>`;
       } else {
@@ -593,27 +692,39 @@ window.POS_DAMIU_MUTASI = (function () {
       }
     }
 
-    // Render Tab 3: Kalkulasi Margin Real-Time & Finalisasi
+    // Render Tab 3: Kalkulasi Margin (Bos/Admin) atau Ringkasan Status (Karyawan/Manajer)
     const marginBox = $("damiu-margin-breakdown");
     if (marginBox) {
-      const totalBiaya = p.totalModalInternal + p.totalBiayaLuar;
-      marginBox.innerHTML = `
-        <div class="dm-margin-table">
-          <div class="dm-margin-row"><span>Nilai Kontrak Proyek</span><strong>${formatRp(p.nilaiKontrak)}</strong></div>
-          <div class="dm-margin-row"><span>(-) Total Modal Internal (Stok Toko / HPP)</span><strong class="dm-text-danger">- ${formatRp(p.totalModalInternal)}</strong></div>
-          <div class="dm-margin-row"><span>(-) Total Biaya Luar & Jasa Tukang</span><strong class="dm-text-danger">- ${formatRp(p.totalBiayaLuar)}</strong></div>
-          <div class="dm-margin-row dm-margin-total">
-            <span>Estimasi Margin Bersih Proyek (${p.marginPersen}%)</span>
-            <strong class="${p.marginProyek >= 0 ? "dm-text-good" : "dm-text-danger"}">${formatRp(p.marginProyek)}</strong>
+      if (showMargin) {
+        const totalBiaya = (Number(p.totalModalInternal) || 0) + (Number(p.totalBiayaLuar) || 0);
+        marginBox.innerHTML = `
+          <div class="dm-margin-table">
+            <div class="dm-margin-row"><span>Nilai Kontrak Proyek</span><strong>${formatRp(p.nilaiKontrak)}</strong></div>
+            <div class="dm-margin-row"><span>(-) Total Modal Internal (Stok Toko / HPP)</span><strong class="dm-text-danger">- ${formatRp(p.totalModalInternal)}</strong></div>
+            <div class="dm-margin-row"><span>(-) Total Biaya Luar &amp; Jasa Tukang</span><strong class="dm-text-danger">- ${formatRp(p.totalBiayaLuar)}</strong></div>
+            <div class="dm-margin-row dm-margin-total">
+              <span>Estimasi Margin Bersih Proyek (${p.marginPersen}%)</span>
+              <strong class="${p.marginProyek >= 0 ? "dm-text-good" : "dm-text-danger"}">${formatRp(p.marginProyek)}</strong>
+            </div>
           </div>
-        </div>
-        <div class="dm-margin-subgrid">
-          <div class="dm-sub-pill"><span>Total Biaya</span><strong>${formatRp(totalBiaya)}</strong></div>
-          <div class="dm-sub-pill"><span>Total Bayar Customer</span><strong>${formatRp(p.totalBayarCustomer)}</strong></div>
-          <div class="dm-sub-pill"><span>Sisa Tagihan</span><strong class="${p.sisaTagihan > 0 ? "dm-text-warn" : "dm-text-good"}">${formatRp(p.sisaTagihan)}</strong></div>
-          <div class="dm-sub-pill"><span>Talangan Belum Reimburse</span><strong class="${p.totalTalanganBelumReimburse > 0 ? "dm-text-danger" : ""}">${formatRp(p.totalTalanganBelumReimburse)}</strong></div>
-        </div>
-      `;
+          <div class="dm-margin-subgrid">
+            <div class="dm-sub-pill"><span>Total Biaya</span><strong>${formatRp(totalBiaya)}</strong></div>
+            <div class="dm-sub-pill"><span>Total Bayar Customer</span><strong>${formatRp(p.totalBayarCustomer)}</strong></div>
+            <div class="dm-sub-pill"><span>Sisa Tagihan</span><strong class="${p.sisaTagihan > 0 ? "dm-text-warn" : "dm-text-good"}">${formatRp(p.sisaTagihan)}</strong></div>
+            <div class="dm-sub-pill"><span>Talangan Belum Reimburse</span><strong class="${p.totalTalanganBelumReimburse > 0 ? "dm-text-danger" : ""}">${formatRp(p.totalTalanganBelumReimburse)}</strong></div>
+          </div>
+        `;
+      } else {
+        marginBox.innerHTML = `
+          <div class="dm-margin-subgrid">
+            <div class="dm-sub-pill"><span>Nilai Kontrak</span><strong>${formatRp(p.nilaiKontrak)}</strong></div>
+            <div class="dm-sub-pill"><span>Total Bayar Customer</span><strong>${formatRp(p.totalBayarCustomer)}</strong></div>
+            <div class="dm-sub-pill"><span>Sisa Tagihan</span><strong class="${p.sisaTagihan > 0 ? "dm-text-warn" : "dm-text-good"}">${formatRp(p.sisaTagihan)}</strong></div>
+            <div class="dm-sub-pill"><span>Biaya Luar &amp; Jasa</span><strong>${formatRp(p.totalBiayaLuar)}</strong></div>
+            <div class="dm-sub-pill"><span>Talangan Belum Reimburse</span><strong class="${p.totalTalanganBelumReimburse > 0 ? "dm-text-danger" : ""}">${formatRp(p.totalTalanganBelumReimburse)}</strong></div>
+          </div>
+        `;
+      }
     }
 
     const btnSelesai = $("btn-selesaikan-proyek-damiu");
@@ -623,41 +734,198 @@ window.POS_DAMIU_MUTASI = (function () {
     }
   }
 
+  // ==========================================================================
+  // HELPER BATCH MATERIAL STOK_TOKO (0.5 SAK) & KWITANSI
+  // ==========================================================================
+
   function populateBiayaBarangSelect() {
     const sel = $("biaya-id-barang");
     if (!sel) return;
+    const showHpp = canSeeHppMargin();
     sel.innerHTML =
-      `<option value="">-- Pilih Barang dari Stok Cabang --</option>` +
+      `<option value="">-- Pilih Barang / Tabung / Media --</option>` +
       state.barangList
-        .map(
-          (b) =>
-            `<option value="${escHtml(b.idBarang)}">${escHtml(b.namaBarang)} (Stok: ${b.stok} ${escHtml(b.satuan)} | HPP: ${formatRp(b.hargaModal)})</option>`
-        )
+        .map((b) => {
+          const hppInfo = showHpp ? ` | HPP: ${formatRp(b.hargaModal)}` : "";
+          return `<option value="${escHtml(b.idBarang)}">${escHtml(b.namaBarang)} (Stok: ${b.stok} ${escHtml(b.satuan)}${hppInfo})</option>`;
+        })
         .join("");
+  }
+
+  function setQuickBiayaQty(val) {
+    const inp = $("biaya-stok-qty");
+    if (inp) inp.value = val;
+  }
+
+  function addBiayaStokItem() {
+    const idBarang = ($("biaya-id-barang") && $("biaya-id-barang").value) || "";
+    const qty = roundQty($("biaya-stok-qty") && $("biaya-stok-qty").value);
+    if (!idBarang || qty <= 0) {
+      notify("Pilih barang dan isi Qty > 0 (mis. 0.5 atau 1).", "error");
+      return;
+    }
+
+    const b = state.barangList.find((x) => x.idBarang === idBarang);
+    if (!b) return;
+
+    const existing = state.biayaStokCart.find((x) => x.idBarang === idBarang);
+    const nextQty = roundQty((existing ? existing.qty : 0) + qty);
+    if (nextQty > b.stok) {
+      notify(`Stok "${b.namaBarang}" hanya tersisa ${b.stok} ${b.satuan}.`, "error");
+      return;
+    }
+
+    const showHpp = canSeeHppMargin();
+    const hppInput = showHpp ? Math.round(Number($("biaya-stok-hpp") && $("biaya-stok-hpp").value) || 0) : 0;
+    const hppFinal = showHpp ? (hppInput > 0 ? hppInput : b.hargaModal) : 0;
+
+    if (existing) {
+      existing.qty = nextQty;
+      if (showHpp && hppFinal > 0) existing.hargaSatuan = hppFinal;
+    } else {
+      state.biayaStokCart.push({
+        idBarang: b.idBarang,
+        namaItem: b.namaBarang,
+        qty: nextQty,
+        satuan: b.satuan || "Pcs",
+        hargaSatuan: hppFinal,
+        stokTersedia: b.stok
+      });
+    }
+
+    if ($("biaya-stok-qty")) $("biaya-stok-qty").value = 1;
+    renderBiayaStokCart();
+  }
+
+  function removeBiayaStokItem(idBarang) {
+    state.biayaStokCart = state.biayaStokCart.filter((x) => x.idBarang !== idBarang);
+    renderBiayaStokCart();
+  }
+
+  function renderBiayaStokCart() {
+    const el = $("biaya-stok-cart-list");
+    if (!el) return;
+    if (!state.biayaStokCart.length) {
+      el.innerHTML = `<div class="dm-muted">Pilih tabung/media di atas lalu klik "+ Tambah ke Daftar" (bisa banyak item sekaligus).</div>`;
+      return;
+    }
+    const showHpp = canSeeHppMargin();
+    el.innerHTML = state.biayaStokCart
+      .map((it) => {
+        const hppTxt = showHpp
+          ? ` <small class="dm-muted">(HPP ${formatRp(it.hargaSatuan)} = ${formatRp(Math.round(it.qty * it.hargaSatuan))})</small>`
+          : "";
+        return `
+          <div class="dm-cart-row">
+            <span><strong>${escHtml(it.namaItem)}</strong> &times; <b>${it.qty}</b> ${escHtml(it.satuan)}${hppTxt}</span>
+            <button type="button" class="btn-danger-outline btn-xs" onclick="window.POS_DAMIU_MUTASI.removeBiayaStokItem('${escHtml(it.idBarang)}')">Hapus</button>
+          </div>`;
+      })
+      .join("");
+  }
+
+  function cetakKwitansiProyek(proyekId) {
+    const p = state.proyekList.find((x) => x.proyekId === proyekId);
+    if (!p) return;
+    closeModal("modal-detail-damiu");
+    if (window.POS_RECEIPT && typeof window.POS_RECEIPT.openKwitansiProyek === "function") {
+      window.POS_RECEIPT.openKwitansiProyek(p);
+    } else {
+      notify("Modul cetak kwitansi (js/receipt.js) belum termuat.", "error");
+    }
+  }
+
+  function fillLunasiSisa() {
+    const p = state.proyekList.find((x) => x.proyekId === state.activeProyekId);
+    if (!p || p.sisaTagihan <= 0) return;
+    if ($("bayar-damiu-nominal")) $("bayar-damiu-nominal").value = p.sisaTagihan;
+    if ($("bayar-damiu-jenis")) $("bayar-damiu-jenis").value = "Pelunasan";
+    recalcBayarProyekMdr(state.bayarProyekMdrManual);
+    if ($("bayar-damiu-nominal")) $("bayar-damiu-nominal").focus();
+  }
+
+  function onBayarProyekMetodeChange() {
+    const metode = ($("bayar-damiu-metode") && $("bayar-damiu-metode").value) || "Transfer";
+    const akunEl = $("bayar-damiu-akun");
+    const br = getActiveBranch();
+    if (akunEl) {
+      if (metode === "Tunai") akunEl.value = "Kas Laci";
+      else akunEl.value = br === "korpri" ? "Rekening Toko" : "Rekening Bunda";
+    }
+    state.bayarProyekMdrManual = false;
+    recalcBayarProyekMdr(false);
+  }
+
+  function recalcBayarProyekMdr(keepManual = false) {
+    const box = $("bayar-damiu-mdr-box");
+    const inp = $("bayar-damiu-mdr-nominal");
+    const ruleEl = $("bayar-damiu-mdr-rule");
+    const nettoEl = $("bayar-damiu-mdr-netto");
+    if (!box || !inp) return;
+
+    const metode = ($("bayar-damiu-metode") && $("bayar-damiu-metode").value) || "Transfer";
+    if (metode !== "QRIS") {
+      box.style.display = "none";
+      inp.value = 0;
+      state.bayarProyekMdrManual = false;
+      return;
+    }
+
+    box.style.display = "flex";
+    const nom = Math.max(0, Math.round(Number($("bayar-damiu-nominal") && $("bayar-damiu-nominal").value) || 0));
+    const calc =
+      window.POS_RETAIL && typeof window.POS_RETAIL.calcQrisMdrAuto === "function"
+        ? window.POS_RETAIL.calcQrisMdrAuto(nom)
+        : { mdr: nom > 500000 ? Math.round((nom * (getActiveBranch() === "pringsewu" ? 0.7 : 0.3)) / 100) : 0, persen: getActiveBranch() === "pringsewu" ? 0.7 : 0.3, gratisMaks: 500000 };
+
+    if (ruleEl) {
+      ruleEl.textContent = calc.gratisMaks > 0 ? `${calc.persen}% > ${formatRp(calc.gratisMaks)}` : `${calc.persen}%`;
+    }
+    if (!keepManual && !state.bayarProyekMdrManual) {
+      inp.value = calc.mdr;
+    }
+    const mdrVal = Math.max(0, Math.min(nom, Math.round(Number(inp.value) || 0)));
+    if (nettoEl) nettoEl.textContent = `Dana bersih masuk rekening: ${formatRp(Math.max(0, nom - mdrVal))}`;
   }
 
   function onChangeSumberItemBiaya() {
     const sumber = $("biaya-sumber-item").value;
     const isStok = sumber === "STOK_TOKO";
-    $("biaya-group-stok").style.display = isStok ? "block" : "none";
-    $("biaya-group-luar").style.display = isStok ? "none" : "block";
-    $("biaya-nama-item").readOnly = isStok;
+    const showHpp = canSeeHppMargin();
+
+    if ($("biaya-group-stok")) $("biaya-group-stok").style.display = isStok ? "block" : "none";
+    if ($("biaya-group-luar")) $("biaya-group-luar").style.display = isStok ? "none" : "block";
+    if ($("biaya-stok-hpp-wrap")) {
+      $("biaya-stok-hpp-wrap").style.display = isStok && showHpp ? "block" : "none";
+    }
+
+    // Atur required agar validasi form tidak tertahan pada field yang disembunyikan
+    if ($("biaya-nama-item")) $("biaya-nama-item").required = !isStok;
+    if ($("biaya-qty")) $("biaya-qty").required = !isStok;
+    if ($("biaya-harga-satuan")) $("biaya-harga-satuan").required = !isStok;
+
+    const btn = $("btn-submit-biaya-damiu");
+    if (btn) {
+      btn.innerHTML = isStok
+        ? `<i class="fa-solid fa-boxes-stacked"></i> Simpan Semua Material Stok`
+        : `<i class="fa-solid fa-plus"></i> Tambah Biaya Luar / Jasa`;
+    }
+
     if (isStok) {
       onSelectBarangBiaya();
+      renderBiayaStokCart();
     } else {
-      $("biaya-nama-item").value = "";
-      $("biaya-harga-satuan").value = "";
       onChangeSumberDanaBiaya();
     }
   }
 
   function onSelectBarangBiaya() {
-    const id = $("biaya-id-barang").value;
+    const id = ($("biaya-id-barang") && $("biaya-id-barang").value) || "";
     const b = state.barangList.find((x) => x.idBarang === id);
     if (!b) return;
-    $("biaya-nama-item").value = b.namaBarang;
-    $("biaya-satuan").value = b.satuan || "Pcs";
-    $("biaya-harga-satuan").value = b.hargaModal || 0;
+    if (canSeeHppMargin() && $("biaya-stok-hpp")) {
+      $("biaya-stok-hpp").value = b.hargaModal || 0;
+    }
   }
 
   function onChangeSumberDanaBiaya() {
@@ -690,9 +958,11 @@ window.POS_DAMIU_MUTASI = (function () {
   function resetFormBiaya() {
     const form = $("form-tambah-biaya-damiu");
     if (form) form.reset();
-    $("biaya-tanggal").value = todayWIB();
-    $("biaya-qty").value = 1;
-    $("biaya-satuan").value = "Pcs";
+    if ($("biaya-tanggal")) $("biaya-tanggal").value = todayWIB();
+    if ($("biaya-stok-qty")) $("biaya-stok-qty").value = 1;
+    if ($("biaya-qty")) $("biaya-qty").value = 1;
+    if ($("biaya-satuan")) $("biaya-satuan").value = "Pcs";
+    state.biayaStokCart = [];
     state.notaBase64 = "";
     state.notaMime = "image/jpeg";
     if ($("biaya-foto-info")) $("biaya-foto-info").textContent = "";
@@ -704,51 +974,74 @@ window.POS_DAMIU_MUTASI = (function () {
     if (!state.activeProyekId) return;
 
     const sumberItem = $("biaya-sumber-item").value;
-    const payload = {
-      proyekId: state.activeProyekId,
-      tanggal: $("biaya-tanggal").value || todayWIB(),
-      sumberItem,
-      idBarang: sumberItem === "STOK_TOKO" ? $("biaya-id-barang").value : "",
-      namaItem: $("biaya-nama-item").value.trim(),
-      qty: Number($("biaya-qty").value) || 0,
-      satuan: $("biaya-satuan").value.trim() || "Pcs",
-      hargaSatuan: Number($("biaya-harga-satuan").value) || 0,
-      sumberDana: sumberItem === "STOK_TOKO" ? "STOK_TOKO" : $("biaya-sumber-dana").value,
-      talanganOleh: $("biaya-talangan-oleh").value.trim(),
-      kodeCoa: $("biaya-kode-coa").value,
-      keterangan: $("biaya-keterangan").value.trim(),
-      fotoNotaBase64: sumberItem === "STOK_TOKO" ? "" : state.notaBase64,
-      fotoNotaMime: state.notaMime
-    };
+    const tanggal = ($("biaya-tanggal") && $("biaya-tanggal").value) || todayWIB();
+    const keterangan = ($("biaya-keterangan") && $("biaya-keterangan").value.trim()) || "";
+    let payload;
 
-    if (sumberItem === "STOK_TOKO" && !payload.idBarang) {
-      notify("Pilih barang dari Master Barang terlebih dahulu.", "error");
-      return;
-    }
-    if (!payload.namaItem || payload.qty <= 0) {
-      notify("Nama item dan Qty (> 0) wajib diisi.", "error");
-      return;
+    if (sumberItem === "STOK_TOKO") {
+      // Jika user langsung klik Simpan setelah memilih 1 barang di dropdown, otomatis masukkan ke daftar
+      if (!state.biayaStokCart.length && $("biaya-id-barang") && $("biaya-id-barang").value) {
+        addBiayaStokItem();
+      }
+      if (!state.biayaStokCart.length) {
+        notify("Tambahkan minimal 1 tabung/media ke daftar material.", "error");
+        return;
+      }
+      payload = {
+        proyekId: state.activeProyekId,
+        tanggal,
+        sumberItem: "STOK_TOKO",
+        keterangan,
+        items: state.biayaStokCart.map((it) => ({
+          idBarang: it.idBarang,
+          namaItem: it.namaItem,
+          qty: it.qty,
+          satuan: it.satuan,
+          hargaSatuan: canSeeHppMargin() ? it.hargaSatuan : 0
+        }))
+      };
+    } else {
+      payload = {
+        proyekId: state.activeProyekId,
+        tanggal,
+        sumberItem,
+        idBarang: "",
+        namaItem: ($("biaya-nama-item") && $("biaya-nama-item").value.trim()) || "",
+        qty: roundQty($("biaya-qty") && $("biaya-qty").value),
+        satuan: ($("biaya-satuan") && $("biaya-satuan").value.trim()) || "Pcs",
+        hargaSatuan: Number($("biaya-harga-satuan") && $("biaya-harga-satuan").value) || 0,
+        sumberDana: ($("biaya-sumber-dana") && $("biaya-sumber-dana").value) || "Kas Laci",
+        talanganOleh: ($("biaya-talangan-oleh") && $("biaya-talangan-oleh").value.trim()) || "",
+        kodeCoa: ($("biaya-kode-coa") && $("biaya-kode-coa").value) || "502-BIAYA_PROYEK",
+        keterangan,
+        fotoNotaBase64: state.notaBase64,
+        fotoNotaMime: state.notaMime
+      };
+      if (!payload.namaItem || payload.qty <= 0 || payload.hargaSatuan <= 0) {
+        notify("Nama item/jasa, Qty (> 0), dan biaya (> Rp 0) wajib diisi.", "error");
+        return;
+      }
     }
 
     const btn = $("btn-submit-biaya-damiu");
     if (btn) {
       btn.disabled = true;
-      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan Biaya...`;
+      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan...`;
     }
 
     const res = await window.POS_API.tambahBiayaDAMIU(payload);
 
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = `<i class="fa-solid fa-plus"></i> Tambah Biaya / Material`;
+      onChangeSumberItemBiaya();
     }
 
     if (!res || !res.sukses) {
-      notify((res && res.pesan) || "Gagal menambahkan biaya proyek.", "error");
+      notify((res && res.pesan) || "Gagal menyimpan material/biaya proyek.", "error");
       return;
     }
 
-    notify(res.pesan || "Biaya proyek berhasil ditambahkan.", "success");
+    notify(res.pesan || "Berhasil disimpan.", "success");
     resetFormBiaya();
     if (sumberItem === "STOK_TOKO") {
       await ensureMasterBarang(true);
@@ -801,9 +1094,14 @@ window.POS_DAMIU_MUTASI = (function () {
   function resetFormBayar() {
     const form = $("form-bayar-damiu");
     if (form) form.reset();
-    $("bayar-damiu-tanggal").value = todayWIB();
-    $("bayar-damiu-akun").value = "Rekening Bunda";
-    $("bayar-damiu-coa").value = "402-OMZET_DAMIU";
+    if ($("bayar-damiu-tanggal")) $("bayar-damiu-tanggal").value = todayWIB();
+    if ($("bayar-damiu-akun")) $("bayar-damiu-akun").value = "Rekening Bunda";
+    const p = state.proyekList.find((x) => x.proyekId === state.activeProyekId);
+    if ($("bayar-damiu-coa")) {
+      $("bayar-damiu-coa").value =
+        p && p.kategoriProyek === "WATER_TREATMENT" ? "403-OMZET_WATER_TREATMENT" : "402-OMZET_DAMIU";
+    }
+    if ($("bayar-damiu-metode")) $("bayar-damiu-metode").value = "Transfer"; state.bayarProyekMdrManual = false; recalcBayarProyekMdr(false);
   }
 
   async function handleSubmitBayar(e) {
@@ -817,7 +1115,12 @@ window.POS_DAMIU_MUTASI = (function () {
       nominalBayar: Number($("bayar-damiu-nominal").value) || 0,
       akunKas: $("bayar-damiu-akun").value,
       kodeCoa: $("bayar-damiu-coa").value,
-      keterangan: $("bayar-damiu-keterangan").value.trim()
+      keterangan: $("bayar-damiu-keterangan").value.trim(),
+      metodeBayar: ($("bayar-damiu-metode") && $("bayar-damiu-metode").value) || "Transfer",
+      mdrQris:
+        $("bayar-damiu-metode") && $("bayar-damiu-metode").value === "QRIS"
+          ? Math.max(0, Math.round(Number($("bayar-damiu-mdr-nominal") && $("bayar-damiu-mdr-nominal").value) || 0))
+          : 0,
     };
 
     if (payload.nominalBayar <= 0) {
@@ -870,6 +1173,10 @@ window.POS_DAMIU_MUTASI = (function () {
   }
 
   async function voidBiaya(biayaId) {
+    if (!canVoidProyek()) {
+      notify("Aksi Void hanya untuk Manajer, Bos, dan Admin.", "error");
+      return;
+    }
     const reason = window.prompt("Masukkan alasan VOID biaya ini (wajib untuk Audit Log):");
     if (!reason || !reason.trim()) return;
 
@@ -891,6 +1198,10 @@ window.POS_DAMIU_MUTASI = (function () {
 
   async function voidProyekAktif() {
     if (!state.activeProyekId) return;
+    if (!canVoidProyek()) {
+      notify("Aksi Void hanya untuk Manajer, Bos, dan Admin.", "error");
+      return;
+    }
     const reason = window.prompt(
       `PERINGATAN: Seluruh biaya stok & kas pada proyek ${state.activeProyekId} akan dibuatkan baris pembalik.\nMasukkan alasan VOID proyek:`
     );
@@ -1044,7 +1355,7 @@ window.POS_DAMIU_MUTASI = (function () {
 
             <div class="dm-card-actions">
               ${m.canVerify ? `<button type="button" class="btn-primary btn-sm" onclick="window.POS_DAMIU_MUTASI.openTerimaMutasiModal('${escHtml(m.mutasiId)}')"><i class="fa-solid fa-check-double"></i> Verifikasi & Terima</button>` : ""}
-              ${m.canCancel && window.POS_AUTH && window.POS_AUTH.canVoid() ? `<button type="button" class="btn-danger-outline btn-sm" onclick="window.POS_DAMIU_MUTASI.batalMutasi('${escHtml(m.mutasiId)}')"><i class="fa-solid fa-xmark"></i> Batalkan Mutasi</button>` : ""}
+              ${m.canCancel && canVoidProyek() ? `<button type="button" class="btn-danger-outline btn-sm" onclick="window.POS_DAMIU_MUTASI.batalMutasi('${escHtml(m.mutasiId)}')"><i class="fa-solid fa-xmark"></i> Batalkan Mutasi</button>` : ""}
             </div>
           </div>`;
       })
@@ -1314,9 +1625,10 @@ window.POS_DAMIU_MUTASI = (function () {
     if (state.initialized) return;
     state.initialized = true;
 
-    // Proyek DAMIU
+    // Proyek & Instalasi
     if ($("btn-buat-proyek-damiu")) $("btn-buat-proyek-damiu").addEventListener("click", () => openProyekModal());
     if ($("btn-refresh-damiu")) $("btn-refresh-damiu").addEventListener("click", loadDamiuPage);
+    if ($("damiu-filter-kategori")) $("damiu-filter-kategori").addEventListener("change", loadDamiuPage);
     if ($("damiu-filter-status")) $("damiu-filter-status").addEventListener("change", loadDamiuPage);
     if ($("damiu-filter-keyword")) {
       $("damiu-filter-keyword").addEventListener("keydown", (e) => {
@@ -1326,14 +1638,22 @@ window.POS_DAMIU_MUTASI = (function () {
     if ($("damiu-pelanggan-id")) $("damiu-pelanggan-id").addEventListener("change", onSelectPelangganDamiu);
     if ($("form-proyek-damiu")) $("form-proyek-damiu").addEventListener("submit", handleSubmitProyek);
 
+    if ($("bayar-damiu-metode")) $("bayar-damiu-metode").addEventListener("change", onBayarProyekMetodeChange);
+if ($("bayar-damiu-nominal")) $("bayar-damiu-nominal").addEventListener("input", () => recalcBayarProyekMdr(state.bayarProyekMdrManual));
+if ($("bayar-damiu-mdr-nominal")) $("bayar-damiu-mdr-nominal").addEventListener("input", () => { state.bayarProyekMdrManual = true; recalcBayarProyekMdr(true); });
+
     // Detail Proyek & 3 Tab
     if ($("biaya-sumber-item")) $("biaya-sumber-item").addEventListener("change", onChangeSumberItemBiaya);
     if ($("biaya-id-barang")) $("biaya-id-barang").addEventListener("change", onSelectBarangBiaya);
+    if ($("btn-add-biaya-stok-item")) $("btn-add-biaya-stok-item").addEventListener("click", addBiayaStokItem);
     if ($("biaya-sumber-dana")) $("biaya-sumber-dana").addEventListener("change", onChangeSumberDanaBiaya);
     if ($("biaya-foto-nota")) $("biaya-foto-nota").addEventListener("change", onSelectFotoNota);
     if ($("form-tambah-biaya-damiu")) $("form-tambah-biaya-damiu").addEventListener("submit", handleSubmitBiaya);
     if ($("form-reimburse-damiu")) $("form-reimburse-damiu").addEventListener("submit", handleSubmitReimburse);
     if ($("form-bayar-damiu")) $("form-bayar-damiu").addEventListener("submit", handleSubmitBayar);
+    if ($("btn-cetak-kwitansi-proyek")) {
+      $("btn-cetak-kwitansi-proyek").addEventListener("click", () => cetakKwitansiProyek(state.activeProyekId));
+    }
     if ($("btn-selesaikan-proyek-damiu")) $("btn-selesaikan-proyek-damiu").addEventListener("click", handleSelesaikanProyek);
     if ($("btn-void-proyek-damiu")) $("btn-void-proyek-damiu").addEventListener("click", voidProyekAktif);
 
@@ -1376,6 +1696,10 @@ window.POS_DAMIU_MUTASI = (function () {
     switchDetailTab,
     openReimburseModal,
     voidBiaya,
+    setQuickBiayaQty,
+    removeBiayaStokItem,
+    cetakKwitansiProyek,
+    fillLunasiSisa,
     switchMutasiTab,
     openBuatMutasiModal,
     removeMutasiItem: removeItemFromMutasiCart,

@@ -77,7 +77,8 @@ window.POS_CONFIG = (function () {
       { code: "112-PIUTANG", label: "112 - Pelunasan Piutang Pelanggan" },
       { code: "409-PEMASUKAN_LAIN", label: "409 - Pemasukan Lain-lain" },
       { code: "199-MUTASI_CABANG", label: "199 - Mutasi Kas Antar Cabang (Masuk)" },
-      { code: "402-OMZET_DAMIU", label: "402 - Omzet Proyek Pemasangan DAMIU" }
+      { code: "402-OMZET_DAMIU", label: "402 - Omzet Proyek Pemasangan DAMIU" },
+      { code: "403-OMZET_WATER_TREATMENT", label: "403 - Omzet Instalasi Water Treatment" }
     ],
     Pengeluaran: [
       { code: "601-OPERASIONAL", label: "601 - Biaya Operasional Toko (Bensin, Listrik, Makan)" },
@@ -197,10 +198,10 @@ window.POS_CONFIG = (function () {
     // --- FASE 4: PROYEK DAMIU & MUTASI ANTAR CABANG (AKTIF) ---
     {
       id: "page-damiu",
-      label: "Proyek DAMIU",
+      label: "Proyek & Instalasi",
       icon: "fa-water",
       group: "Distribusi & Proyek",
-      roles: ["Manajer", "Bos", "Admin"],
+      roles: ["Karyawan", "Manajer", "Bos", "Admin"],
       phase: 4,
       implemented: true,
       requireOperationalBranch: true

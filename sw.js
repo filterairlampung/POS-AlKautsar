@@ -5,7 +5,7 @@
  * ============================================================================
  */
 
-const CACHE_NAME = "pos-alkautsar-v3.0.7-prod";
+const CACHE_NAME = "pos-alkautsar-v3.0.8-prod";
 
 const STATIC_ASSETS = [
   "./",
