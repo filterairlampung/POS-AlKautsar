@@ -1,0 +1,6 @@
+.clasprc.json
+.env
+*.bak
+.DS_Store
+Thumbs.db
+AGENTS.md
