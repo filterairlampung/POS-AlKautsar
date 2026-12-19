@@ -4,3 +4,8 @@
 .DS_Store
 Thumbs.db
 AGENTS.md
+gas/
+gas-prod-temp/
+*.gs
+.clasp.json
+appsscript.json
