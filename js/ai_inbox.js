@@ -82,6 +82,10 @@ window.POS_AI_INBOX = (function () {
   }
 
   function showToast(msg, type = "info") {
+    if (window.POS_AUTH && typeof window.POS_AUTH.showToast === "function") {
+      window.POS_AUTH.showToast(msg, type);
+      return;
+    }
     if (window.POS_UI && typeof window.POS_UI.showToast === "function") {
       window.POS_UI.showToast(msg, type);
       return;
@@ -133,6 +137,10 @@ window.POS_AI_INBOX = (function () {
   }
 
   function navigateToPage(pageId) {
+    if (window.POS_AUTH && typeof window.POS_AUTH.navigateTo === "function") {
+      window.POS_AUTH.navigateTo(pageId);
+      return;
+    }
     const navBtn = document.querySelector(`[data-page="${pageId}"], [data-target="${pageId}"]`);
     if (navBtn) {
       navBtn.click();
@@ -1406,15 +1414,6 @@ window.POS_AI_INBOX = (function () {
       if (btnCancel) {
         promptCancelInbox(btnCancel.getAttribute("data-id"));
         return;
-      }
-
-      // Cadangan klik sidebar langsung
-      if (t.closest('[data-page="page-asisten-ai"], [data-target="page-asisten-ai"]')) {
-        setTimeout(() => loadAsistenAiPage(), 100);
-        return;
-      }
-      if (t.closest('[data-page="page-inbox-paste"], [data-target="page-inbox-paste"]')) {
-        setTimeout(() => loadInboxPage(), 100);
       }
     });
   }

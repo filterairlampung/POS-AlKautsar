@@ -78,6 +78,10 @@ window.POS_REPORT_NOTIF = (function () {
   }
 
   function showToast(msg, type = "info") {
+    if (window.POS_AUTH && typeof window.POS_AUTH.showToast === "function") {
+      window.POS_AUTH.showToast(msg, type);
+      return;
+    }
     if (window.POS_UI && typeof window.POS_UI.showToast === "function") {
       window.POS_UI.showToast(msg, type);
       return;
@@ -133,6 +137,10 @@ window.POS_REPORT_NOTIF = (function () {
   }
 
   function navigateToPage(pageId) {
+    if (window.POS_AUTH && typeof window.POS_AUTH.navigateTo === "function") {
+      window.POS_AUTH.navigateTo(pageId);
+      return;
+    }
     const navBtn = document.querySelector(`[data-page="${pageId}"], [data-target="${pageId}"]`);
     if (navBtn) {
       navBtn.click();
@@ -291,7 +299,7 @@ window.POS_REPORT_NOTIF = (function () {
       `;
     }
 
-    let stokMenipisHtml = `<div class="bos-empty-note">Semua stok barang masih aman (minimal 10 unit).</div>`;
+    let stokMenipisHtml = `<div class="bos-empty-note">Semua stok barang masih aman di atas batas minimum masing-masing barang.</div>`;
     if (stok.daftarStokMenipis && stok.daftarStokMenipis.length > 0) {
       stokMenipisHtml = `<div class="bos-list-wrap">${stok.daftarStokMenipis
         .slice(0, 15)
@@ -300,10 +308,14 @@ window.POS_REPORT_NOTIF = (function () {
             data.cabang === "all"
               ? `<span class="bos-mini-badge">${escapeHtml(String(it.cabang || "").toUpperCase())}</span>`
               : "";
+          const minInfo = it.stokMin !== undefined && it.stokMin !== null ? it.stokMin : 10;
           return `
             <div class="bos-list-row">
               <div class="bos-list-left">
-                <div class="bos-list-name">${escapeHtml(it.nama)} ${cbBadge}</div>
+                <div>
+                  <div class="bos-list-name">${escapeHtml(it.nama)} ${cbBadge}</div>
+                  <div class="bos-list-sub">Batas minimum: ${escapeHtml(minInfo)} ${escapeHtml(it.satuan || "Pcs")}</div>
+                </div>
               </div>
               <div class="bos-list-right bos-text-danger">
                 Sisa ${escapeHtml(it.stok)} ${escapeHtml(it.satuan || "Pcs")}
@@ -420,7 +432,7 @@ window.POS_REPORT_NOTIF = (function () {
         </div>
         <div class="bos-kpi-value">${formatRp(stok.nilaiAsetModal)}</div>
         <div class="bos-kpi-note">
-          Total ${Number(stok.totalSkuAktif || 0)} jenis barang aktif • <b>${Number(stok.jumlahStokMenipis || 0)} barang stoknya menipis (&lt; 10)</b>
+          Total ${Number(stok.totalSkuAktif || 0)} jenis barang aktif • <b>${Number(stok.jumlahStokMenipis || 0)} barang stoknya menipis (sesuai batas minimum)</b>
         </div>
         <div class="bos-subcard-title">Daftar Barang Perlu Segera Dibelanja:</div>
         ${stokMenipisHtml}
@@ -600,10 +612,120 @@ window.POS_REPORT_NOTIF = (function () {
     }
   }
 
+  function getWibTodayIso() {
+    const now = new Date();
+    const utc = now.getTime() + now.getTimezoneOffset() * 60000;
+    const wib = new Date(utc + 7 * 3600000);
+    return `${wib.getFullYear()}-${String(wib.getMonth() + 1).padStart(2, "0")}-${String(wib.getDate()).padStart(2, "0")}`;
+  }
+
+  function resolveBosRebuildParams() {
+    const cb = state.bosCabang || "all";
+    const last = state.bosLastData;
+    if (
+      last &&
+      last.periode &&
+      last.periode.kode === state.bosPeriode &&
+      last.periode.startDate &&
+      last.periode.endDate &&
+      (state.bosPeriode !== "pilih_bulan" ||
+        String(last.periode.startDate).slice(0, 7) === (state.bosBulan || getCurrentMonthStr()))
+    ) {
+      return {
+        payload: {
+          cabang: cb,
+          startDate: last.periode.startDate,
+          endDate: last.periode.endDate
+        },
+        label: last.periode.label || `${last.periode.startDate} s/d ${last.periode.endDate}`
+      };
+    }
+
+    const today = getWibTodayIso();
+    if (state.bosPeriode === "hari_ini") {
+      return {
+        payload: { cabang: cb, startDate: today, endDate: today },
+        label: `Hari Ini (${today})`
+      };
+    }
+    if (state.bosPeriode === "minggu_ini") {
+      const [y, m, d] = today.split("-").map(Number);
+      const dt = new Date(y, m - 1, d);
+      const dow = dt.getDay();
+      const diffToMonday = dow === 0 ? 6 : dow - 1;
+      dt.setDate(dt.getDate() - diffToMonday);
+      const monIso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+      return {
+        payload: { cabang: cb, startDate: monIso, endDate: today },
+        label: `Minggu Ini (${monIso} s/d ${today})`
+      };
+    }
+    const ym =
+      state.bosPeriode === "pilih_bulan"
+        ? (document.getElementById("bos-input-bulan") && document.getElementById("bos-input-bulan").value) ||
+          state.bosBulan ||
+          today.slice(0, 7)
+        : today.slice(0, 7);
+    return {
+      payload: { cabang: cb, bulan: ym },
+      label: `Bulan ${ym}`
+    };
+  }
+
+  async function jalankanRebuildRekapBos(btnEl) {
+    const session = getSession();
+    if (!session || (session.activeRole !== "Bos" && session.activeRole !== "Admin")) {
+      showToast("Fitur Hitung Ulang Rekap hanya tersedia untuk Bos dan Admin.", "error");
+      return;
+    }
+    if (state.bosRebuilding) return;
+
+    const { payload, label } = resolveBosRebuildParams();
+    const ok = window.confirm(
+      `Hitung ulang REKAP_HARIAN untuk ${cabangLabel(payload.cabang)} (${label})?\n\n` +
+        `Sistem akan menyinkronkan ulang ringkasan harian langsung dari data TRANSAKSI & ARUS KAS tanpa menghapus riwayat transaksi.`
+    );
+    if (!ok) return;
+
+    const btn = btnEl || document.getElementById("btn-bos-rebuild-rekap");
+    const origHtml = btn ? btn.innerHTML : "";
+    state.bosRebuilding = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Menghitung Ulang...`;
+    }
+
+    try {
+      const res = await callApi("rebuildRekapHarian", payload);
+      if (!res || !res.sukses) {
+        showToast((res && res.pesan) || "Gagal menghitung ulang Rekap Harian.", "error");
+        return;
+      }
+      showToast(res.pesan || "Rekap Harian berhasil disinkronkan ulang!", "success");
+      await loadLaporanBos();
+    } catch (err) {
+      showToast("Gangguan saat menghitung ulang rekap: " + (err.message || err), "error");
+    } finally {
+      state.bosRebuilding = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml || `<i class="fas fa-calculator"></i> Hitung Ulang Rekap`;
+      }
+    }
+  }
+
   function startNotifPolling() {
     if (state.pollTimer) clearInterval(state.pollTimer);
     pollNotifInApp(true);
     state.pollTimer = setInterval(() => pollNotifInApp(true), POLL_INTERVAL_MS);
+  }
+
+  function stopNotifPolling() {
+    if (state.pollTimer) {
+      clearInterval(state.pollTimer);
+      state.pollTimer = null;
+    }
+    state.isPolling = false;
   }
 
   async function loadNotifPage() {
@@ -954,9 +1076,14 @@ window.POS_REPORT_NOTIF = (function () {
         return;
       }
 
-      // 4. Refresh Laporan Bos
+      // 4. Refresh Laporan Bos & Hitung Ulang Rekap
       if (t.closest("#btn-bos-refresh")) {
         loadLaporanBos();
+        return;
+      }
+      const btnRebuild = t.closest("#btn-bos-rebuild-rekap");
+      if (btnRebuild) {
+        jalankanRebuildRekapBos(btnRebuild);
         return;
       }
 
@@ -977,7 +1104,6 @@ window.POS_REPORT_NOTIF = (function () {
       // 7. Tombol Lonceng Topbar
       if (t.closest("#btn-topbar-notif")) {
         navigateToPage("page-notifikasi");
-        setTimeout(() => loadNotifPage(), 80);
         return;
       }
 
@@ -1005,20 +1131,6 @@ window.POS_REPORT_NOTIF = (function () {
         const idx = parseInt(btnAdmin.getAttribute("data-user-idx"), 10);
         handleSaveAdminUserAccess(idx, btnAdmin);
         return;
-      }
-
-      // 11. Cadangan klik menu sidebar langsung (jika router tidak memakai class 'active')
-      const menuLink = t.closest('[data-page="page-laporan-bos"], [data-target="page-laporan-bos"]');
-      if (menuLink) {
-        setTimeout(() => {
-          syncBosFilterUI();
-          loadLaporanBos();
-        }, 120);
-        return;
-      }
-      const notifLink = t.closest('[data-page="page-notifikasi"], [data-target="page-notifikasi"]');
-      if (notifLink) {
-        setTimeout(() => loadNotifPage(), 120);
       }
     });
 
@@ -1095,8 +1207,10 @@ window.POS_REPORT_NOTIF = (function () {
     init,
     loadLaporanBos,
     jalankanCariRekapBos,
+    jalankanRebuildRekapBos,
     loadNotifPage,
     pollNotifInApp,
-    startNotifPolling
+    startNotifPolling,
+    stopNotifPolling
   };
 })();

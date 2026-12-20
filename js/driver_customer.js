@@ -58,6 +58,10 @@ window.POS_DRIVER_CUSTOMER = (function () {
   }
 
   function showToast(msg, isError) {
+    if (window.POS_AUTH && typeof window.POS_AUTH.showToast === "function") {
+      window.POS_AUTH.showToast(msg, isError ? "error" : "success");
+      return;
+    }
     const toast = document.getElementById("toast-sistem");
     const txt = document.getElementById("toast-sistem-text");
     if (!toast || !txt) {
@@ -117,6 +121,57 @@ window.POS_DRIVER_CUSTOMER = (function () {
     const q = String(koordinat || alamat || "").trim();
     if (!q) return "";
     return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+  }
+
+  function normalizeTimeStr(val) {
+    if (val === null || val === undefined) return "";
+    const s = String(val).trim();
+    if (!s) return "";
+    const hhmm = s.match(/^(\d{1,2})[:.](\d{2})(?::\d{2})?$/);
+    if (hhmm) {
+      const h = Math.min(23, Math.max(0, parseInt(hhmm[1], 10)));
+      const m = Math.min(59, Math.max(0, parseInt(hhmm[2], 10)));
+      return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+    }
+    // Cegah kebocoran string epoch Google Sheets "Sat Dec 30 1899 ..." atau ISO Date
+    if (/1899|1900|GMT|T\d{2}:\d{2}/i.test(s)) {
+      const parsed = new Date(s);
+      if (!Number.isNaN(parsed.getTime())) {
+        const wib = new Date(parsed.getTime() + 7 * 3600000);
+        return `${String(wib.getUTCHours()).padStart(2, "0")}:${String(wib.getUTCMinutes()).padStart(2, "0")}`;
+      }
+      const fallbackMatch = s.match(/(\d{1,2}):(\d{2})/);
+      if (fallbackMatch) {
+        return `${fallbackMatch[1].padStart(2, "0")}:${fallbackMatch[2]}`;
+      }
+      return "";
+    }
+    return s;
+  }
+
+  function normalizeDateStr(val) {
+    if (val === null || val === undefined) return "";
+    const s = String(val).trim();
+    if (!s) return "";
+    const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (iso) {
+      if (iso[1] === "1899" || iso[1] === "1900") return "";
+      return `${iso[1]}-${iso[2].padStart(2, "0")}-${iso[3].padStart(2, "0")}`;
+    }
+    const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+    if (dmy) {
+      if (dmy[3] === "1899" || dmy[3] === "1900") return "";
+      return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+    }
+    if (/1899|1900/i.test(s)) return "";
+    if (/GMT|T\d{2}:\d{2}/i.test(s)) {
+      const parsed = new Date(s);
+      if (!Number.isNaN(parsed.getTime())) {
+        const wib = new Date(parsed.getTime() + 7 * 3600000);
+        return `${wib.getUTCFullYear()}-${String(wib.getUTCMonth() + 1).padStart(2, "0")}-${String(wib.getUTCDate()).padStart(2, "0")}`;
+      }
+    }
+    return s;
   }
 
   function todayWIB() {
@@ -505,6 +560,12 @@ window.POS_DRIVER_CUSTOMER = (function () {
     const container = document.getElementById("pelanggan-list-container");
     if (!container) return;
 
+    const canEditPlg = canVerifySetoran();
+    const btnAddPlg = document.querySelector(
+      '#page-pelanggan-piutang button[onclick*="openPelangganModal"]'
+    );
+    if (btnAddPlg) btnAddPlg.style.display = canEditPlg ? "inline-flex" : "none";
+
     const kw = String((document.getElementById("plg-search") || {}).value || "")
       .toLowerCase()
       .trim();
@@ -557,9 +618,13 @@ window.POS_DRIVER_CUSTOMER = (function () {
                 ? `<a href="${mapsUrl}" target="_blank" rel="noopener" class="btn-chip-maps"><i class="fas fa-map-location-dot"></i> Google Maps</a>`
                 : ""
             }
-            <button type="button" class="btn-chip-edit" onclick="POS_DRIVER_CUSTOMER.openPelangganModal('${escapeHtml(p.pelangganId)}')">
-              <i class="fas fa-pen"></i> Edit
-            </button>
+            ${
+              canEditPlg
+                ? `<button type="button" class="btn-chip-edit" onclick="POS_DRIVER_CUSTOMER.openPelangganModal('${escapeHtml(p.pelangganId)}')">
+                     <i class="fas fa-pen"></i> Edit
+                   </button>`
+                : ""
+            }
           </div>
         </div>`;
       })
@@ -567,6 +632,10 @@ window.POS_DRIVER_CUSTOMER = (function () {
   }
 
   function openPelangganModal(pelangganId) {
+    if (!canVerifySetoran()) {
+      showToast("Peran Supir hanya memiliki akses baca direktori pelanggan.", true);
+      return;
+    }
     const modal = document.getElementById("modal-pelanggan");
     const titleEl = document.getElementById("modal-pelanggan-title");
     const existing = pelangganId
@@ -601,6 +670,10 @@ window.POS_DRIVER_CUSTOMER = (function () {
 
   async function submitPelangganForm(ev) {
     if (ev) ev.preventDefault();
+    if (!canVerifySetoran()) {
+      showToast("Peran Supir tidak diizinkan mengubah data pelanggan.", true);
+      return;
+    }
     const id = document.getElementById("plg-input-id").value.trim();
     const payload = {
       mode: id ? "UPDATE" : "CREATE",
@@ -641,6 +714,10 @@ window.POS_DRIVER_CUSTOMER = (function () {
   }
 
   async function nonaktifkanPelanggan() {
+    if (!canVerifySetoran()) {
+      showToast("Peran Supir tidak diizinkan menonaktifkan pelanggan.", true);
+      return;
+    }
     const id = document.getElementById("plg-input-id").value.trim();
     if (!id) return;
     if (!confirm("Nonaktifkan pelanggan ini dari direktori aktif?")) return;
@@ -928,6 +1005,8 @@ window.POS_DRIVER_CUSTOMER = (function () {
     if (!isOperationalBranch()) return;
     const container = document.getElementById("supir-tugas-container");
     if (container) container.innerHTML = '<p class="empty-state-text">Memuat tugas pengantaran...</p>';
+    const btnMulaiTop = document.querySelector('#page-supir button[onclick*="openMulaiAntarModal"]');
+    if (btnMulaiTop) btnMulaiTop.style.display = canVerifySetoran() ? "inline-flex" : "none";
 
     const res = await window.POS_API.getDaftarTugasSupir({ limit: 120 });
     if (!res.sukses) {
@@ -992,21 +1071,30 @@ window.POS_DRIVER_CUSTOMER = (function () {
           statusBadge = '<span class="status-pill st-selesai">SELESAI TERVERIFIKASI</span>';
         }
 
+        const rawPlg = String(t.namaPelanggan || "").trim();
+        const displayPelanggan = isNgampas
+          ? rawPlg.replace(/^ngampas(?:\s+ke)?\s*[:\-]?\s*/i, "").trim() || rawPlg
+          : rawPlg;
+        const jadwalDisplay =
+          [normalizeDateStr(t.tanggalJadwal), normalizeTimeStr(t.waktuJadwal)]
+            .filter(Boolean)
+            .join(" ") || "-";
+
         return `
         <div class="tugas-card">
           <div class="tugas-card-header">
-            <div>
+            <div class="tugas-card-title-row">
               <span class="tipe-pill ${isNgampas ? "tipe-ngampas" : "tipe-antar"}">
                 ${isNgampas ? "NGAMPAS" : "ANTARAN"}
               </span>
-              <strong>${escapeHtml(t.namaPelanggan)}</strong>
+              <strong>${escapeHtml(displayPelanggan)}</strong>
             </div>
             ${statusBadge}
           </div>
 
           <div class="tugas-card-meta">
             <span><i class="fas fa-hashtag"></i> ${escapeHtml(t.tugasId)}</span>
-            <span><i class="fas fa-calendar"></i> ${escapeHtml(t.tanggalJadwal)} ${escapeHtml(t.waktuJadwal)}</span>
+            <span><i class="fas fa-calendar"></i> ${escapeHtml(jadwalDisplay)}</span>
             <span><i class="fas fa-user-tie"></i> ${escapeHtml(t.supirNama || "-")}</span>
           </div>
 
@@ -1092,6 +1180,10 @@ window.POS_DRIVER_CUSTOMER = (function () {
   }
 
   async function openMulaiAntarModal() {
+    if (!canVerifySetoran()) {
+      showToast("Peran Supir tidak diizinkan membuat tugas atau melepas stok keluar.", true);
+      return;
+    }
     if (!isOperationalBranch()) {
       showToast("Pilih cabang Korpri atau Pringsewu terlebih dahulu.", true);
       return;
@@ -1145,6 +1237,10 @@ window.POS_DRIVER_CUSTOMER = (function () {
   }
   async function openMulaiAntarFromInbox(draft) {
     if (!draft || typeof draft !== "object") return;
+    if (!canVerifySetoran()) {
+      showToast("Peran Supir tidak diizinkan membuat tugas pengantaran baru.", true);
+      return;
+    }
     await openMulaiAntarModal();
 
     state.pendingInboxId = String(draft.inboxId || "").trim();
@@ -1284,6 +1380,10 @@ window.POS_DRIVER_CUSTOMER = (function () {
 
   async function submitMulaiPengantaran(ev) {
     if (ev) ev.preventDefault();
+    if (!canVerifySetoran()) {
+      showToast("Peran Supir tidak diizinkan membuat tugas atau melepas stok keluar.", true);
+      return;
+    }
     if (state.muatanDraft.length === 0) {
       showToast("Tambahkan minimal 1 barang ke daftar muatan.", true);
       return;
@@ -1526,6 +1626,10 @@ window.POS_DRIVER_CUSTOMER = (function () {
   // --- MODAL VERIFIKASI SETORAN SUPIR (TOKO -> ARUS KAS) ---
 
   function openVerifikasiModal(tugasId) {
+    if (!canVerifySetoran()) {
+      showToast("Verifikasi setoran hanya dapat dilakukan oleh staf toko / Manajer / Bos / Admin.", true);
+      return;
+    }
     const tugas = state.tugasList.find((x) => x.tugasId === tugasId);
     if (!tugas) return;
     state.activeVerifikasiTugas = tugas;
@@ -1582,6 +1686,10 @@ window.POS_DRIVER_CUSTOMER = (function () {
 
   async function submitVerifikasiSetoran(ev) {
     if (ev) ev.preventDefault();
+    if (!canVerifySetoran()) {
+      showToast("Peran Supir tidak diizinkan memverifikasi setoran.", true);
+      return;
+    }
     const tugas = state.activeVerifikasiTugas;
     if (!tugas) return;
 
@@ -1620,6 +1728,10 @@ window.POS_DRIVER_CUSTOMER = (function () {
   }
 
   async function batalkanTugasCalendar(tugasId) {
+    if (!canVerifySetoran()) {
+      showToast("Peran Supir tidak diizinkan mengubah atau menghapus jadwal Google Calendar.", true);
+      return;
+    }
     if (!confirm(`Batalkan tugas ${tugasId} dan hapus jadwalnya di Google Calendar?`)) return;
     const res = await window.POS_API.sinkronCalendar({
       mode: "DELETE",
@@ -1675,6 +1787,11 @@ window.POS_DRIVER_CUSTOMER = (function () {
       refreshActivePageIfRelevant();
     });
     bodyObs.observe(document.body, { attributes: true, attributeFilter: ["data-branch"] });
+
+    // Invalidasi cache barang saat Master Barang / Bootstrap diperbarui
+    window.addEventListener("pos:produkUpdated", () => {
+      state.produkCacheByBranch = {};
+    });
 
     // Pantau status koneksi internet untuk auto-sync Offline Queue
     window.addEventListener("online", () => {

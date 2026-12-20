@@ -125,10 +125,13 @@ window.POS_RETAIL = (function () {
   function dmyToIso(dmyStr) {
     if (!dmyStr) return "";
     const s = String(dmyStr).trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-    const parts = s.split("/");
-    if (parts.length !== 3) return "";
-    return `${parts[2]}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`;
+    const isoMatch = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (isoMatch) {
+      return `${isoMatch[1]}-${isoMatch[2].padStart(2, "0")}-${isoMatch[3].padStart(2, "0")}`;
+    }
+    const dmyMatch = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+    if (!dmyMatch) return "";
+    return `${dmyMatch[3]}-${dmyMatch[2].padStart(2, "0")}-${dmyMatch[1].padStart(2, "0")}`;
   }
 
   function getPengaturanValue(keys, fallback) {
@@ -268,6 +271,11 @@ window.POS_RETAIL = (function () {
       renderKasirProduk();
       renderHargaKhusus();
       renderMutasiSelect();
+      window.dispatchEvent(
+        new CustomEvent("pos:produkUpdated", {
+          detail: { cabang: state.cabang, count: state.produk.length }
+        })
+      );
       return;
     }
 
@@ -303,6 +311,11 @@ window.POS_RETAIL = (function () {
     renderMutasiSelect();
     renderMutasiBatchList();
     fillPengaturanForm();
+    window.dispatchEvent(
+      new CustomEvent("pos:produkUpdated", {
+        detail: { cabang: state.cabang, count: state.produk.length }
+      })
+    );
   }
 
   function onPageActivated(pageId) {
@@ -867,12 +880,18 @@ window.POS_RETAIL = (function () {
       }
     }
     const modal = document.getElementById("modal-checkout");
-    if (modal) modal.classList.add("open");
+    if (modal) {
+      modal.classList.add("open");
+      modal.style.display = "flex";
+    }
   }
 
   function closeCheckoutModal() {
     const modal = document.getElementById("modal-checkout");
-    if (modal) modal.classList.remove("open");
+    if (modal) {
+      modal.classList.remove("open");
+      modal.style.display = "none";
+    }
   }
 
   /**
@@ -1469,11 +1488,17 @@ async function loadKolomUangArusKas() {
     }
 
     state.ringkasanKolomUang = res.data.ringkasanKolomUang;
-    renderKolomUangArusKas(state.ringkasanKolomUang, state.cabang, activeRole);
+    renderKolomUangArusKas(
+      state.ringkasanKolomUang,
+      state.cabang,
+      activeRole,
+      "arus-kas-kolom-uang"
+    );
   }
 
-  function renderKolomUangArusKas(ringkasan, cabangAktif, activeRole) {
+  function renderKolomUangArusKas(ringkasan, cabangAktif, activeRole, targetId) {
     const container =
+      (targetId ? document.getElementById(targetId) : null) ||
       document.getElementById("riwayat-kolom-uang") ||
       document.getElementById("arus-kas-kolom-uang");
     if (!container) return; // Aman sebelum HTML Mini-Patch B dipasang
@@ -2097,7 +2122,12 @@ async function loadKolomUangArusKas() {
     if (data.ringkasanKolomUang) {
       state.ringkasanKolomUang = data.ringkasanKolomUang;
       const sess = window.POS_AUTH.getSession();
-      renderKolomUangArusKas(state.ringkasanKolomUang, state.cabang, sess ? sess.activeRole : "");
+      renderKolomUangArusKas(
+        state.ringkasanKolomUang,
+        state.cabang,
+        sess ? sess.activeRole : "",
+        "riwayat-kolom-uang"
+      );
     }
     renderRiwayatTables();
   }
@@ -2325,8 +2355,23 @@ async function loadKolomUangArusKas() {
 
   function isRowVoided(row) {
     if (!row) return false;
-    const v = row.isVoid !== undefined ? row.isVoid : row.is_void;
-    return v === true || String(v).toLowerCase() === "true";
+    const v =
+      row.isVoid !== undefined
+        ? row.isVoid
+        : row.is_void !== undefined
+        ? row.is_void
+        : row.Is_Void;
+    if (v === true) return true;
+    const vs = String(v ?? "").trim().toLowerCase();
+    if (vs === "true" || vs === "1" || vs === "ya") return true;
+
+    const sv =
+      row.statusVoid !== undefined
+        ? row.statusVoid
+        : row.status_void !== undefined
+        ? row.status_void
+        : row.Status_Void;
+    return String(sv ?? "").trim().toUpperCase() === "VOID";
   }
 
   function renderRiwayatTables() {
@@ -2597,13 +2642,19 @@ async function loadKolomUangArusKas() {
     if (reasonEl) reasonEl.value = "";
 
     const modal = document.getElementById("modal-void");
-    if (modal) modal.classList.add("open");
+    if (modal) {
+      modal.classList.add("open");
+      modal.style.display = "flex";
+    }
   }
 
   function closeVoidModal() {
     state.voidTarget = null;
     const modal = document.getElementById("modal-void");
-    if (modal) modal.classList.remove("open");
+    if (modal) {
+      modal.classList.remove("open");
+      modal.style.display = "none";
+    }
   }
 
   async function confirmVoid() {
@@ -2970,12 +3021,18 @@ async function loadKolomUangArusKas() {
     }
 
     const modal = document.getElementById("modal-master-barang");
-    if (modal) modal.classList.add("open");
+    if (modal) {
+      modal.classList.add("open");
+      modal.style.display = "flex";
+    }
   }
 
   function closeMasterBarangModal() {
     const modal = document.getElementById("modal-master-barang");
-    if (modal) modal.classList.remove("open");
+    if (modal) {
+      modal.classList.remove("open");
+      modal.style.display = "none";
+    }
   }
 
   function goToMutasiFromMaster() {

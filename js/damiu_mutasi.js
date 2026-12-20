@@ -69,6 +69,36 @@ window.POS_DAMIU_MUTASI = (function () {
     return Math.round((Number(val) || 0) * 100) / 100;
   }
 
+  function buildWaUrl(noWa) {
+    let digits = String(noWa || "").replace(/[^\d]/g, "");
+    if (!digits) return "";
+    if (digits.startsWith("0")) digits = "62" + digits.slice(1);
+    else if (digits.startsWith("8")) digits = "62" + digits;
+    return `https://wa.me/${digits}`;
+  }
+
+  function normalizeTimeDisplay(val) {
+    if (val === null || val === undefined) return "";
+    const s = String(val).trim();
+    if (!s) return "";
+    const hhmm = s.match(/^(\d{1,2})[:.](\d{2})(?::\d{2})?$/);
+    if (hhmm) {
+      const h = Math.min(23, Math.max(0, parseInt(hhmm[1], 10)));
+      const m = Math.min(59, Math.max(0, parseInt(hhmm[2], 10)));
+      return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+    }
+    if (/1899|1900|GMT|T\d{2}:\d{2}/i.test(s)) {
+      const parsed = new Date(s);
+      if (!Number.isNaN(parsed.getTime())) {
+        const wib = new Date(parsed.getTime() + 7 * 3600000);
+        return `${String(wib.getUTCHours()).padStart(2, "0")}:${String(wib.getUTCMinutes()).padStart(2, "0")}`;
+      }
+      const fallback = s.match(/(\d{1,2}):(\d{2})/);
+      return fallback ? `${fallback[1].padStart(2, "0")}:${fallback[2]}` : "";
+    }
+    return s;
+  }
+
   function todayWIB() {
     const now = new Date();
     const utc = now.getTime() + now.getTimezoneOffset() * 60000;
@@ -104,6 +134,10 @@ window.POS_DAMIU_MUTASI = (function () {
   }
 
   function notify(msg, type = "info") {
+    if (window.POS_AUTH && typeof window.POS_AUTH.showToast === "function") {
+      window.POS_AUTH.showToast(msg, type);
+      return;
+    }
     if (window.POS_UI && typeof window.POS_UI.showToast === "function") {
       window.POS_UI.showToast(msg, type);
       return;
@@ -409,11 +443,14 @@ window.POS_DAMIU_MUTASI = (function () {
                 <strong>${(p.biayaList || []).filter((x) => x.sumberItem === "STOK_TOKO").length} item stok</strong>
               </div>`;
 
+        const waHref = buildWaUrl(p.noWa);
+        const jamTargetClean = normalizeTimeDisplay(p.waktuTargetPasang);
+
         return `
           <div class="dm-project-card">
             <div class="dm-card-head">
               <div>
-                <div class="dm-card-code">${escHtml(p.proyekId)} &bull; Target: ${escHtml(p.tanggalTargetPasang || "-")} ${escHtml(p.waktuTargetPasang || "")}</div>
+                <div class="dm-card-code">${escHtml(p.proyekId)} &bull; Target: ${escHtml(p.tanggalTargetPasang || "-")} ${escHtml(jamTargetClean)}</div>
                 <h4 class="dm-card-title">${escHtml(p.namaProyek)}</h4>
                 <div class="dm-card-sub">
                   <i class="fa-solid fa-user"></i> ${escHtml(p.namaPelanggan)}
@@ -450,7 +487,7 @@ window.POS_DAMIU_MUTASI = (function () {
               <button type="button" class="btn-secondary btn-sm" onclick="window.POS_DAMIU_MUTASI.openProyekModal('${escHtml(p.proyekId)}')">
                 <i class="fa-solid fa-pen"></i> Edit
               </button>
-              ${p.noWa ? `<a class="btn-outline btn-sm" target="_blank" rel="noopener" href="https://wa.me/${escHtml(p.noWa)}"><i class="fa-brands fa-whatsapp"></i> WA</a>` : ""}
+              ${waHref ? `<a class="btn-outline btn-sm" target="_blank" rel="noopener" href="${escHtml(waHref)}"><i class="fa-brands fa-whatsapp"></i> WA</a>` : ""}
               ${p.mapsUrl ? `<a class="btn-outline btn-sm" target="_blank" rel="noopener" href="${escHtml(p.mapsUrl)}"><i class="fa-solid fa-map-location-dot"></i> Maps</a>` : ""}
             </div>
           </div>`;
@@ -493,7 +530,9 @@ window.POS_DAMIU_MUTASI = (function () {
     $("damiu-nama-proyek").value = existing ? existing.namaProyek : "";
     $("damiu-nilai-kontrak").value = existing ? existing.nilaiKontrak : "";
     $("damiu-tanggal-target").value = existing ? existing.tanggalTargetPasang : todayWIB();
-    $("damiu-waktu-target").value = existing ? existing.waktuTargetPasang || "09:00" : "09:00";
+    $("damiu-waktu-target").value = existing
+      ? normalizeTimeDisplay(existing.waktuTargetPasang) || "09:00"
+      : "09:00";
     $("damiu-status").value = existing ? existing.status : "PENAWARAN";
     $("damiu-catatan").value = existing ? existing.catatan : "";
 
@@ -644,7 +683,7 @@ window.POS_DAMIU_MUTASI = (function () {
                   ${rightAmountHtml}
                   <div class="dm-line-actions">
                     ${b.buktiNotaUrl ? `<a href="${escHtml(b.buktiNotaUrl)}" target="_blank" rel="noopener" class="btn-outline btn-xs"><i class="fa-solid fa-image"></i> Nota</a>` : ""}
-                    ${isTalanganBelum ? `<button type="button" class="btn-warn btn-xs" onclick="window.POS_DAMIU_MUTASI.openReimburseModal('${escHtml(b.biayaId)}', ${b.subtotal}, '${escHtml(b.namaItem)}')"><i class="fa-solid fa-money-bill-transfer"></i> Reimburse</button>` : ""}
+                    ${isTalanganBelum ? `<button type="button" class="btn-warn btn-xs" onclick="window.POS_DAMIU_MUTASI.openReimburseModal('${escHtml(b.biayaId)}')"><i class="fa-solid fa-money-bill-transfer"></i> Reimburse</button>` : ""}
                     ${bolehVoid && p.status !== "BATAL" ? `<button type="button" class="btn-danger-outline btn-xs" onclick="window.POS_DAMIU_MUTASI.voidBiaya('${escHtml(b.biayaId)}')"><i class="fa-solid fa-ban"></i> Void</button>` : ""}
                   </div>
                 </div>
@@ -1050,7 +1089,15 @@ window.POS_DAMIU_MUTASI = (function () {
     await loadDamiuPage();
   }
 
-  function openReimburseModal(biayaId, subtotal, namaItem) {
+  function openReimburseModal(biayaId, fallbackSubtotal, fallbackNamaItem) {
+    const p = state.proyekList.find((x) => x.proyekId === state.activeProyekId);
+    const b =
+      p && Array.isArray(p.biayaList)
+        ? p.biayaList.find((x) => x.biayaId === biayaId)
+        : null;
+    const subtotal = b ? b.subtotal : Number(fallbackSubtotal) || 0;
+    const namaItem = b ? b.namaItem : String(fallbackNamaItem || biayaId || "-");
+
     $("reimburse-biaya-id").value = biayaId;
     $("reimburse-info-text").textContent = `Reimburse talangan untuk "${namaItem}" sebesar ${formatRp(subtotal)}.`;
     $("reimburse-tanggal").value = todayWIB();
@@ -1095,13 +1142,13 @@ window.POS_DAMIU_MUTASI = (function () {
     const form = $("form-bayar-damiu");
     if (form) form.reset();
     if ($("bayar-damiu-tanggal")) $("bayar-damiu-tanggal").value = todayWIB();
-    if ($("bayar-damiu-akun")) $("bayar-damiu-akun").value = "Rekening Bunda";
     const p = state.proyekList.find((x) => x.proyekId === state.activeProyekId);
     if ($("bayar-damiu-coa")) {
       $("bayar-damiu-coa").value =
         p && p.kategoriProyek === "WATER_TREATMENT" ? "403-OMZET_WATER_TREATMENT" : "402-OMZET_DAMIU";
     }
-    if ($("bayar-damiu-metode")) $("bayar-damiu-metode").value = "Transfer"; state.bayarProyekMdrManual = false; recalcBayarProyekMdr(false);
+    if ($("bayar-damiu-metode")) $("bayar-damiu-metode").value = "Transfer";
+    onBayarProyekMetodeChange();
   }
 
   async function handleSubmitBayar(e) {
@@ -1412,16 +1459,16 @@ window.POS_DAMIU_MUTASI = (function () {
 
   function addItemToMutasiCart() {
     const idBarang = $("mutasi-picker-barang").value;
-    const qty = Math.round(Number($("mutasi-picker-qty").value) || 0);
+    const qty = roundQty($("mutasi-picker-qty").value);
     if (!idBarang || qty <= 0) {
-      notify("Pilih barang dan masukkan Qty > 0.", "error");
+      notify("Pilih barang dan masukkan Qty > 0 (mis. 0.5 atau 1).", "error");
       return;
     }
     const b = state.barangList.find((x) => x.idBarang === idBarang);
     if (!b) return;
 
     const existing = state.mutasiCart.find((x) => x.idBarang === idBarang);
-    const totalQty = (existing ? existing.qty : 0) + qty;
+    const totalQty = roundQty((existing ? existing.qty : 0) + qty);
     if (totalQty > b.stok) {
       notify(`Stok "${b.namaBarang}" di cabang asal hanya tersisa ${b.stok}.`, "error");
       return;
@@ -1482,12 +1529,16 @@ window.POS_DAMIU_MUTASI = (function () {
         notify("Tambahkan minimal 1 barang ke keranjang mutasi.", "error");
         return;
       }
-      payload.items = state.mutasiCart.map((x) => ({
-        idBarang: x.idBarang,
-        qty: x.qty,
-        satuan: x.satuan,
-        hargaModal: x.hargaModal
-      }));
+      const includeHpp = canSeeHppMargin();
+      payload.items = state.mutasiCart.map((x) => {
+        const item = {
+          idBarang: x.idBarang,
+          qty: roundQty(x.qty),
+          satuan: x.satuan
+        };
+        if (includeHpp) item.hargaModal = x.hargaModal;
+        return item;
+      });
     } else {
       payload.akunKasAsal = $("mutasi-akun-asal").value;
       payload.akunKasTujuan = $("mutasi-akun-tujuan").value;
@@ -1668,6 +1719,10 @@ if ($("bayar-damiu-mdr-nominal")) $("bayar-damiu-mdr-nominal").addEventListener(
     // Auto-load saat halaman diaktifkan dari sidebar
     observePageActivation("page-damiu", loadDamiuPage);
     observePageActivation("page-mutasi-cabang", loadMutasiCabangPage);
+    window.addEventListener("pos:produkUpdated", () => {
+      state.barangList = [];
+      state.barangLoadedForBranch = "";
+    });
     const branchObs = new MutationObserver(() => {
       state.pelangganList = [];
       state.pelangganLoadedForBranch = "";

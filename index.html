@@ -135,7 +135,7 @@
         </div>
 
         <div id="pesan-error" style="display: none;"></div>
-        <div class="login-env-badge">Al-Kautsar POS v3.0 &bull; RBAC 5 Peran</div>
+        <div id="login-env-badge" class="login-env-badge">Al-Kautsar POS v3.0 &bull; RBAC 5 Peran</div>
       </div>
     </section>
 
@@ -192,6 +192,7 @@
             <div class="topbar-title-group">
               <span id="topbar-page-title" class="topbar-title">Beranda</span>
               <span id="topbar-branch-badge" class="topbar-branch-badge">Korpri</span>
+              <span id="topbar-env-badge" class="env-mode-pill" style="display: none;"></span>
             </div>
           </div>
 
@@ -904,9 +905,10 @@
 
               <button
                 type="button"
+                id="btn-struk-back"
                 class="btn-secondary-full no-print"
                 style="margin-top: 10px;"
-                onclick="POS_AUTH.navigateTo('page-kasir')"
+                onclick="POS_RECEIPT.goBackFromReceipt()"
               >
                 <i class="fas fa-cash-register"></i> Transaksi Baru (Kembali ke Kasir)
               </button>
@@ -1118,9 +1120,14 @@
                     Memuat ringkasan keuangan...
                   </p>
                 </div>
-                <button type="button" id="btn-bos-refresh" class="rn-btn rn-btn-secondary bos-refresh-btn">
-                  <i class="fas fa-rotate-right"></i> Perbarui
-                </button>
+                <div class="bos-header-actions">
+                  <button type="button" id="btn-bos-rebuild-rekap" class="rn-btn bos-rebuild-btn">
+                    <i class="fas fa-calculator"></i> Hitung Ulang Rekap
+                  </button>
+                  <button type="button" id="btn-bos-refresh" class="rn-btn rn-btn-secondary bos-refresh-btn">
+                    <i class="fas fa-rotate-right"></i> Perbarui
+                  </button>
+                </div>
               </div>
 
               <!-- Pemilih Cabang Besar (Ramah Lansia) -->
@@ -2493,7 +2500,7 @@
               </div>
               <div class="dm-field" style="max-width:110px;">
                 <label>Qty</label>
-                <input type="number" id="mutasi-picker-qty" class="dm-input" min="1" value="1">
+                <input type="number" id="mutasi-picker-qty" class="dm-input" min="0.05" step="any" value="1">
               </div>
               <div class="dm-field" style="align-self:flex-end;">
                 <button type="button" id="btn-add-mutasi-item" class="btn-secondary">
@@ -2710,5 +2717,6 @@
   <script src="./js/damiu_mutasi.js"></script>
   <script src="./js/report_notif.js"></script>
   <script src="./js/ai_inbox.js"></script>
+  <script src="./js/combobox.js"></script>
 </body>
 </html>

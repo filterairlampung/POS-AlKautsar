@@ -14,6 +14,7 @@ window.POS_RECEIPT = (function () {
   "use strict";
 
   let currentReceipt = null;
+  let originPageId = "page-kasir";
   let cachedBtDevice = null;
   let cachedBtCharacteristic = null;
 
@@ -256,10 +257,41 @@ window.POS_RECEIPT = (function () {
     `;
   }
 
-  function openReceipt(rawTrx) {
+  function updateStrukBackButton() {
+    const btn = document.getElementById("btn-struk-back");
+    if (!btn) return;
+    if (!originPageId || originPageId === "page-kasir") {
+      btn.innerHTML = '<i class="fas fa-cash-register"></i> Transaksi Baru (Kembali ke Kasir)';
+      return;
+    }
+    const items = (window.POS_CONFIG && window.POS_CONFIG.MENU_ITEMS) || [];
+    const found = items.find((m) => m.id === originPageId);
+    const label = found ? found.label : "Halaman Sebelumnya";
+    btn.innerHTML = `<i class="fas fa-arrow-left"></i> Kembali ke ${escapeHtml(label)}`;
+  }
+
+  function openReceipt(rawTrx, opts = {}) {
+    const activeNow =
+      (opts && opts.returnPageId) ||
+      (window.POS_AUTH && typeof window.POS_AUTH.getActivePageId === "function"
+        ? window.POS_AUTH.getActivePageId()
+        : "");
+    if (activeNow && activeNow !== "page-struk") {
+      originPageId = activeNow;
+    } else if (!originPageId) {
+      originPageId = "page-kasir";
+    }
     renderReceipt(rawTrx);
+    updateStrukBackButton();
     if (window.POS_AUTH && typeof window.POS_AUTH.navigateTo === "function") {
       window.POS_AUTH.navigateTo("page-struk");
+    }
+  }
+
+  function goBackFromReceipt() {
+    const target = originPageId && originPageId !== "page-struk" ? originPageId : "page-kasir";
+    if (window.POS_AUTH && typeof window.POS_AUTH.navigateTo === "function") {
+      window.POS_AUTH.navigateTo(target);
     }
   }
 
@@ -313,10 +345,26 @@ window.POS_RECEIPT = (function () {
   // 2. GENERATOR TEKS & ESC/POS 58MM (32 KARAKTER PER BARIS)
   // ==========================================================================
 
+  function sanitizeEscPosAscii(input) {
+    let s = String(input ?? "");
+    if (typeof s.normalize === "function") {
+      s = s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+    }
+    return s
+      .replace(/\u00A0/g, " ")
+      .replace(/[\u2013\u2014\u2212]/g, "-")
+      .replace(/\u00D7/g, "x")
+      .replace(/[\u2022\u00B7]/g, "*")
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/\u2026/g, "...")
+      .replace(/[^\x09\x0A\x0D\x20-\x7E]/g, "");
+  }
+
   function padLine32(left, right) {
     const maxLen = 32;
-    const l = String(left || "");
-    const r = String(right || "");
+    const l = sanitizeEscPosAscii(left);
+    const r = sanitizeEscPosAscii(right);
     const spaces = maxLen - l.length - r.length;
     if (spaces >= 1) return l + " ".repeat(spaces) + r;
     const cutLeft = l.slice(0, Math.max(1, maxLen - r.length - 1));
@@ -324,7 +372,7 @@ window.POS_RECEIPT = (function () {
   }
 
   function wrapCenter32(text) {
-    const clean = String(text || "").trim();
+    const clean = sanitizeEscPosAscii(text).trim();
     if (!clean) return [];
     const words = clean.split(/\s+/);
     const lines = [];
@@ -345,7 +393,7 @@ window.POS_RECEIPT = (function () {
     const encoder = new TextEncoder();
     const chunks = [];
     const pushBytes = (arr) => chunks.push(new Uint8Array(arr));
-    const pushText = (txt) => chunks.push(encoder.encode(txt));
+    const pushText = (txt) => chunks.push(encoder.encode(sanitizeEscPosAscii(txt)));
 
     const DASH = "--------------------------------\n";
 
@@ -792,6 +840,7 @@ window.POS_RECEIPT = (function () {
     // Normalisasi nomor WA jika tersedia di data pelanggan
     let phone = String(r.noWa || "").replace(/[^\d]/g, "");
     if (phone.startsWith("0")) phone = "62" + phone.slice(1);
+    else if (phone.startsWith("8")) phone = "62" + phone;
 
     const waUrl = phone
       ? `https://wa.me/${phone}?text=${encodeURIComponent(pesan)}`
@@ -804,6 +853,7 @@ window.POS_RECEIPT = (function () {
     renderReceipt,
     openReceipt,
     openKwitansiProyek,
+    goBackFromReceipt,
     printBluetoothEscPos,
     printRawBT,
     shareOrPrintIosPng,

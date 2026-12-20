@@ -49,6 +49,10 @@ window.POS_AUTH = (function () {
     return currentSession;
   }
 
+  function getActivePageId() {
+    return activePageId;
+  }
+
   function isAuthenticated() {
     return Boolean(currentSession && currentSession.token);
   }
@@ -236,7 +240,17 @@ window.POS_AUTH = (function () {
     enterDashboard();
   }
 
+  function stopNotifPollingSafe() {
+    if (
+      window.POS_REPORT_NOTIF &&
+      typeof window.POS_REPORT_NOTIF.stopNotifPolling === "function"
+    ) {
+      window.POS_REPORT_NOTIF.stopNotifPolling();
+    }
+  }
+
   async function cancelContextStep() {
+    stopNotifPollingSafe();
     if (currentSession && currentSession.token) {
       window.POS_API.logout().catch(() => {});
     }
@@ -556,6 +570,7 @@ window.POS_AUTH = (function () {
     const konfirm = window.confirm("Keluar dari sesi POS Al-Kautsar?");
     if (!konfirm) return;
 
+    stopNotifPollingSafe();
     showToast("Mengakhiri sesi...", "info");
     if (currentSession && currentSession.token) {
       await window.POS_API.logout().catch(() => {});
@@ -566,6 +581,7 @@ window.POS_AUTH = (function () {
   }
 
   function handleForcedLogout(reason) {
+    stopNotifPollingSafe();
     saveSession(null);
     pendingLoginSession = null;
     showLoginScreen(reason || "Sesi Anda telah berakhir. Silakan login kembali.");
@@ -778,7 +794,34 @@ window.POS_AUTH = (function () {
   // 8. INISIALISASI APLIKASI
   // ==========================================================================
 
+  function renderEnvIndicator() {
+    const envMode = (window.POS_CONFIG && window.POS_CONFIG.ENV_MODE) || "PRODUCTION";
+    const isStaging = envMode === "STAGING";
+    const pillClass = isStaging ? "env-mode-pill env-pill-staging" : "env-mode-pill env-pill-prod";
+    const label = isStaging ? "STAGING" : "PRODUCTION";
+
+    const loginBadge =
+      document.getElementById("login-env-badge") ||
+      document.querySelector(".login-env-badge");
+    if (loginBadge) {
+      loginBadge.innerHTML =
+        `Al-Kautsar POS v3.0 &bull; RBAC 5 Peran ` +
+        `<span class="${pillClass}">${label}</span>`;
+    }
+
+    const topbarEnv = document.getElementById("topbar-env-badge");
+    if (topbarEnv) {
+      topbarEnv.className = pillClass;
+      topbarEnv.textContent = label;
+      topbarEnv.title = isStaging
+        ? "Terhubung ke Server GAS STAGING (Aman untuk Uji Coba)"
+        : "Terhubung ke Server GAS PRODUCTION";
+      topbarEnv.style.display = "inline-flex";
+    }
+  }
+
   function init() {
+    renderEnvIndicator();
     initPwaAndIosBanner();
 
     const formStep1 = document.getElementById("form-login-step1");
@@ -806,6 +849,7 @@ window.POS_AUTH = (function () {
 
   return {
     getSession,
+    getActivePageId,
     isAuthenticated,
     canVoid,
     applyBranchTheme,

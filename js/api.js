@@ -470,6 +470,14 @@ window.POS_API = (function () {
     return request("konversiInboxKeDraft", payload);
   }
 
+  function rebuildRekapHarian(payload = {}, clientRequestId) {
+    return request("rebuildRekapHarian", payload, {
+      cabang: payload.cabang || undefined,
+      clientRequestId: clientRequestId || generateClientRequestId("RBK"),
+      timeoutMs: 45000
+    });
+  }
+
   return {
     generateClientRequestId,
     isOfflineError,
@@ -512,6 +520,7 @@ window.POS_API = (function () {
     batalMutasiAntarCabang,
     getLaporanBos,
     cariRekapBos,
+    rebuildRekapHarian,
     getNotifInApp,
     testNotifTelegram,
     kelolaAksesNotifAdmin,
@@ -527,7 +536,6 @@ window.POS_API = (function () {
     getMasterBarangManage,
     tambahMasterBarang,
     updateMasterBarang,
-    konversiInboxKeDraft,
-    pindahKasInternal
+    konversiInboxKeDraft
   };
 })();

@@ -10,9 +10,26 @@
 window.POS_CONFIG = (function () {
   "use strict";
 
-  const IS_LOCAL_DEV =
-    window.location.hostname === "localhost" ||
-    window.location.hostname === "127.0.0.1";
+  function detectLocalDevHost(rawHost) {
+    const h = String(rawHost || "").trim().toLowerCase();
+    if (!h) return true; // file:// local testing
+    if (
+      h === "localhost" ||
+      h === "127.0.0.1" ||
+      h === "0.0.0.0" ||
+      h === "::1" ||
+      h === "[::1]" ||
+      h.endsWith(".local")
+    ) {
+      return true;
+    }
+    if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+    if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+    if (/^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+    return false;
+  }
+
+  const IS_LOCAL_DEV = detectLocalDevHost(window.location.hostname);
 
   const GAS_WEB_APP_URL_PROD = "https://script.google.com/macros/s/AKfycbwx4fV8UF4Jh_nHcdgJcwxgiT5i-HjMMwln34lxHYqSNt8lxSYXr5mtga_XlWJZrNmN/exec";
   const GAS_WEB_APP_URL_STAGING =
@@ -270,6 +287,7 @@ window.POS_CONFIG = (function () {
     AKUN_KAS_OPTIONS,
     COA_OPTIONS,
     MENU_ITEMS,
+    IS_LOCAL_DEV,
     ENV_MODE
   };
 })();
