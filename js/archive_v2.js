@@ -451,6 +451,12 @@ window.POS_ARCHIVE_V2 = (function () {
     const container = document.getElementById("av2-bulanan-result");
     if (!container) return;
 
+    const flags = getRoleFlags(getSession());
+    if (!flags.isBosOrAdmin) {
+      container.innerHTML = "";
+      return;
+    }
+
     const sum = data.summary || {};
     const noticeText =
       (data && data.saldoKasNotice && String(data.saldoKasNotice).trim()) ||
@@ -495,6 +501,10 @@ window.POS_ARCHIVE_V2 = (function () {
     if (data.cabang === "all" && data.perCabang) {
       const k = data.perCabang.korpri || {};
       const p = data.perCabang.pringsewu || {};
+      const kPerkiraanLabaBersih =
+        (Number(k.totalLabaKotor) || 0) - (Number(k.totalPengeluaranOps) || 0);
+      const pPerkiraanLabaBersih =
+        (Number(p.totalLabaKotor) || 0) - (Number(p.totalPengeluaranOps) || 0);
       compareHtml = `
         <div class="bos-compare-grid">
           <div class="bos-compare-item bos-compare-korpri">
@@ -503,6 +513,7 @@ window.POS_ARCHIVE_V2 = (function () {
             <div class="bos-compare-row"><span>Laba Kotor:</span> <b>${formatRp(k.totalLabaKotor)}</b></div>
             <div class="bos-compare-row"><span>Kas Masuk Ops:</span> <b>${formatRp(k.totalKasMasukOps)}</b></div>
             <div class="bos-compare-row"><span>Pengeluaran Ops:</span> <b>${formatRp(k.totalPengeluaranOps)}</b></div>
+            <div class="bos-compare-row"><span>Perkiraan Laba Bersih:</span> <b>${formatRp(kPerkiraanLabaBersih)}</b></div>
             <div class="bos-compare-row"><span>Transaksi:</span> <b>${Number(k.jumlahTransaksi || 0).toLocaleString("id-ID")} nota</b></div>
           </div>
           <div class="bos-compare-item bos-compare-pringsewu">
@@ -511,13 +522,14 @@ window.POS_ARCHIVE_V2 = (function () {
             <div class="bos-compare-row"><span>Laba Kotor:</span> <b>${formatRp(p.totalLabaKotor)}</b></div>
             <div class="bos-compare-row"><span>Kas Masuk Ops:</span> <b>${formatRp(p.totalKasMasukOps)}</b></div>
             <div class="bos-compare-row"><span>Pengeluaran Ops:</span> <b>${formatRp(p.totalPengeluaranOps)}</b></div>
+            <div class="bos-compare-row"><span>Perkiraan Laba Bersih:</span> <b>${formatRp(pPerkiraanLabaBersih)}</b></div>
             <div class="bos-compare-row"><span>Transaksi:</span> <b>${Number(p.jumlahTransaksi || 0).toLocaleString("id-ID")} nota</b></div>
           </div>
         </div>
       `;
     }
 
-    const jmlRekapLama = Number(sum.jumlahRekapLama || 0);
+    const jmlRekapLama = Number(sum.jumlahRekapLama) || 0;
     const rekapLamaAlertHtml =
       jmlRekapLama > 0
         ? `
@@ -528,8 +540,20 @@ window.POS_ARCHIVE_V2 = (function () {
         `
         : "";
 
-    const labaVal = Number(sum.totalLabaKotor || 0);
+    const labaVal = Number(sum.totalLabaKotor) || 0;
+    const pengeluaranOpsVal = Number(sum.totalPengeluaranOps) || 0;
+    const perkiraanLabaBersih = labaVal - pengeluaranOpsVal;
+
     const labaCardClass = labaVal >= 0 ? "bos-kpi-green" : "bos-kpi-red";
+    const labaBersihCardClass = perkiraanLabaBersih >= 0 ? "bos-kpi-green" : "bos-kpi-red";
+    const labaBersihRekapLamaNoteHtml =
+      jmlRekapLama > 0
+        ? `
+          <div class="bos-kpi-note" style="margin-top:6px;color:#b45309;font-weight:600;">
+            <i class="fas fa-triangle-exclamation"></i> Catatan: Bulan ini memuat ${jmlRekapLama.toLocaleString("id-ID")} baris rekap migrasi lama (HPP Rp 0), sehingga perkiraan laba bersih lebih tinggi dari laba riil.
+          </div>
+        `
+        : "";
 
     container.innerHTML = `
       ${emptyOrOutNoticeHtml}
@@ -588,9 +612,31 @@ window.POS_ARCHIVE_V2 = (function () {
         </div>
       </div>
 
-      <div class="bos-kpi-card bos-kpi-slate">
+      <div class="bos-kpi-card ${labaBersihCardClass}">
         <div class="bos-kpi-header">
           <span class="bos-kpi-num">5</span>
+          <span class="bos-kpi-title">Perkiraan Laba Bersih</span>
+        </div>
+        <div class="bos-kpi-value">${formatRp(perkiraanLabaBersih)}</div>
+        <div class="bos-kpi-breakdown">
+          <div class="bos-breakdown-row">
+            <span>Laba Kotor</span>
+            <strong>${formatRp(labaVal)}</strong>
+          </div>
+          <div class="bos-breakdown-row">
+            <span>Pengeluaran Operasional</span>
+            <strong>${formatRp(-pengeluaranOpsVal)}</strong>
+          </div>
+        </div>
+        <div class="bos-kpi-note">
+          <i class="fas fa-calculator"></i> Rumus: Laba Kotor − Pengeluaran Operasional (tidak termasuk setoran internal).
+        </div>
+        ${labaBersihRekapLamaNoteHtml}
+      </div>
+
+      <div class="bos-kpi-card bos-kpi-slate">
+        <div class="bos-kpi-header">
+          <span class="bos-kpi-num">6</span>
           <span class="bos-kpi-title">Jumlah Transaksi &amp; Info Setoran Internal</span>
         </div>
         <div class="bos-kpi-value">${Number(sum.jumlahTransaksi || 0).toLocaleString("id-ID")} Transaksi</div>
