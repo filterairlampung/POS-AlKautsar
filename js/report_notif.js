@@ -159,11 +159,47 @@ window.POS_REPORT_NOTIF = (function () {
   // BAGIAN 1: LAPORAN BOS RAMAH LANSIA (#page-laporan-bos)
   // ==========================================================================
 
+  function getSelectedBosBulanValue() {
+    const bulanInput = document.getElementById("bos-input-bulan");
+    const rawInput = bulanInput && bulanInput.value ? String(bulanInput.value).trim() : "";
+    if (rawInput) return rawInput;
+    return String(state.bosBulan || "").trim();
+  }
+
+  function updateBosArchiveV2Banner() {
+    const banner = document.getElementById("bos-archive-v2-banner");
+    if (!banner) return;
+
+    const bulanVal = getSelectedBosBulanValue();
+    const isValidYm = /^\d{4}-(0[1-9]|1[0-2])$/.test(bulanVal);
+    const shouldShow =
+      state.bosPeriode === "pilih_bulan" && isValidYm && bulanVal < "2026-12";
+
+    if (shouldShow) {
+      const descEl = document.getElementById("bos-archive-v2-banner-desc");
+      if (descEl) {
+        descEl.textContent =
+          `Pembukuan aktif POS v3.0 dimulai 1 Desember 2026. Untuk melihat data periode ${bulanVal} (${cabangLabel(state.bosCabang)}), silakan buka Arsip POS v2.0 dengan tombol di bawah.`;
+      }
+      banner.style.display = "flex";
+    } else {
+      banner.style.display = "none";
+    }
+  }
+
   function syncBosFilterUI() {
     document.querySelectorAll(".bos-cabang-btn").forEach((btn) => {
+      if (
+        btn.classList.contains("av2-bulanan-cabang-btn") ||
+        btn.classList.contains("av2-kas-cabang-btn") ||
+        btn.classList.contains("av2-trx-cabang-btn")
+      ) {
+        return;
+      }
       btn.classList.toggle("active", btn.getAttribute("data-cabang") === state.bosCabang);
     });
     document.querySelectorAll(".bos-periode-btn").forEach((btn) => {
+      if (btn.classList.contains("av2-trx-mode-btn")) return;
       btn.classList.toggle("active", btn.getAttribute("data-periode") === state.bosPeriode);
     });
     const bulanWrap = document.getElementById("bos-pilih-bulan-wrap");
@@ -174,9 +210,11 @@ window.POS_REPORT_NOTIF = (function () {
     if (bulanInput && !bulanInput.value) {
       bulanInput.value = state.bosBulan || getCurrentMonthStr();
     }
+    updateBosArchiveV2Banner();
   }
 
   async function loadLaporanBos() {
+    updateBosArchiveV2Banner();
     const session = getSession();
     const statusEl = document.getElementById("bos-status-bar");
     const container = document.getElementById("bos-kpi-container");
@@ -1050,20 +1088,22 @@ window.POS_REPORT_NOTIF = (function () {
     document.addEventListener("click", (e) => {
       const t = e.target;
 
-      // 1. Pilih Cabang Laporan Bos
-      const cabangBtn = t.closest(".bos-cabang-btn");
+      // 1. Pilih Cabang Laporan Bos (scoped ke #page-laporan-bos)
+      const cabangBtn = t.closest("#page-laporan-bos .bos-cabang-btn");
       if (cabangBtn) {
         state.bosCabang = cabangBtn.getAttribute("data-cabang") || "all";
         syncBosFilterUI();
+        updateBosArchiveV2Banner();
         loadLaporanBos();
         return;
       }
 
-      // 2. Pilih Periode Laporan Bos
-      const periodeBtn = t.closest(".bos-periode-btn");
+      // 2. Pilih Periode Laporan Bos (scoped ke #page-laporan-bos)
+      const periodeBtn = t.closest("#page-laporan-bos .bos-periode-btn");
       if (periodeBtn) {
         state.bosPeriode = periodeBtn.getAttribute("data-periode") || "hari_ini";
         syncBosFilterUI();
+        updateBosArchiveV2Banner();
         if (state.bosPeriode !== "pilih_bulan") loadLaporanBos();
         return;
       }
@@ -1072,7 +1112,25 @@ window.POS_REPORT_NOTIF = (function () {
       if (t.closest("#btn-bos-apply-bulan")) {
         const inp = document.getElementById("bos-input-bulan");
         state.bosBulan = (inp && inp.value) || getCurrentMonthStr();
+        updateBosArchiveV2Banner();
         loadLaporanBos();
+        return;
+      }
+
+      // 3b. Jembatan 1-Klik ke Arsip POS v2.0
+      if (t.closest("#bos-archive-v2-banner button, #btn-bos-open-archive-v2")) {
+        const bulan = getSelectedBosBulanValue();
+        if (
+          window.POS_ARCHIVE_V2 &&
+          typeof window.POS_ARCHIVE_V2.openFromBosReport === "function"
+        ) {
+          window.POS_ARCHIVE_V2.openFromBosReport({
+            cabang: state.bosCabang,
+            bulan: bulan
+          });
+        } else {
+          showToast("Modul Arsip POS v2.0 belum dimuat.", "error");
+        }
         return;
       }
 
@@ -1140,6 +1198,15 @@ window.POS_REPORT_NOTIF = (function () {
         jalankanCariRekapBos();
       }
     });
+
+    const handleBosBulanChange = (e) => {
+      if (e.target && e.target.id === "bos-input-bulan") {
+        state.bosBulan = String(e.target.value || "").trim() || state.bosBulan;
+        updateBosArchiveV2Banner();
+      }
+    };
+    document.addEventListener("change", handleBosBulanChange);
+    document.addEventListener("input", handleBosBulanChange);
   }
 
   function observePages() {

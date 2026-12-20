@@ -244,6 +244,15 @@ window.POS_CONFIG = (function () {
       implemented: true
     },
     {
+      id: "page-arsip-v2",
+      label: "Arsip v2.0",
+      icon: "fa-box-archive",
+      group: "Analitik & Sistem",
+      roles: ["Bos", "Admin", "Manajer"],
+      phase: 6,
+      implemented: true
+    },
+    {
       id: "page-notifikasi",
       label: "Lonceng Notifikasi",
       icon: "fa-bell",

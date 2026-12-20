@@ -5,7 +5,7 @@
  * ============================================================================
  */
 
-const CACHE_NAME = "pos-alkautsar-v3.0.9-prod";
+const CACHE_NAME = "pos-alkautsar-v3.0.10-prod";
 
 const STATIC_ASSETS = [
   "./",
@@ -20,6 +20,7 @@ const STATIC_ASSETS = [
   "./js/driver_customer.js",
   "./js/damiu_mutasi.js",
   "./js/report_notif.js",
+  "./js/archive_v2.js",
   "./js/ai_inbox.js",
   "./js/combobox.js",
   "./icons/icon-180.png",

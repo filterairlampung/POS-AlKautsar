@@ -478,6 +478,41 @@ window.POS_API = (function () {
     });
   }
 
+  // ==========================================================================
+  // WRAPPER JEMBATAN ARSIP V2.0 (READ-ONLY)
+  // ==========================================================================
+
+  function getArsipV2LaporanBulanan(payload = {}, options = {}) {
+    return request("getArsipV2LaporanBulanan", payload, {
+      ...options,
+      cabang: options.cabang ?? (payload && payload.cabang ? payload.cabang : undefined)
+    });
+  }
+
+  function cariArsipV2RekapKas(payload = {}, options = {}) {
+    return request("cariArsipV2RekapKas", payload, {
+      ...options,
+      cabang: options.cabang ?? (payload && payload.cabang ? payload.cabang : undefined),
+      timeoutMs: options.timeoutMs || 45000
+    });
+  }
+
+  function cariArsipV2Transaksi(payload = {}, options = {}) {
+    return request("cariArsipV2Transaksi", payload, {
+      ...options,
+      cabang: options.cabang ?? (payload && payload.cabang ? payload.cabang : undefined),
+      timeoutMs: options.timeoutMs || 45000
+    });
+  }
+
+  function getArsipV2DetailNota(payload = {}, options = {}) {
+    return request("getArsipV2DetailNota", payload, {
+      ...options,
+      cabang: options.cabang ?? (payload && payload.cabang ? payload.cabang : undefined),
+      timeoutMs: options.timeoutMs || 45000
+    });
+  }
+
   return {
     generateClientRequestId,
     isOfflineError,
@@ -536,6 +571,10 @@ window.POS_API = (function () {
     getMasterBarangManage,
     tambahMasterBarang,
     updateMasterBarang,
-    konversiInboxKeDraft
+    konversiInboxKeDraft,
+    getArsipV2LaporanBulanan,
+    cariArsipV2RekapKas,
+    cariArsipV2Transaksi,
+    getArsipV2DetailNota
   };
 })();

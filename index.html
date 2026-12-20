@@ -1172,6 +1172,24 @@
                 </div>
               </div>
 
+              <!-- Jembatan 1-Klik ke Arsip POS v2.0 untuk Periode Pra-Desember 2026 -->
+              <div id="bos-archive-v2-banner" class="bos-alert-box bos-alert-warning av2-bos-banner" style="display: none;">
+                <div class="av2-bos-banner-content">
+                  <div class="av2-bos-banner-icon">
+                    <i class="fas fa-box-archive"></i>
+                  </div>
+                  <div class="av2-bos-banner-text">
+                    <strong>Data Sebelum Desember 2026 Tersimpan di Arsip POS v2.0</strong>
+                    <p id="bos-archive-v2-banner-desc">
+                      Pembukuan aktif POS v3.0 dimulai sejak 1 Desember 2026. Klik tombol di bawah untuk langsung melihat rekap bulan ini di Arsip POS v2.0.
+                    </p>
+                  </div>
+                </div>
+                <button type="button" id="btn-bos-open-archive-v2" class="rn-btn av2-bos-jump-btn">
+                  <i class="fas fa-arrow-right-to-bracket"></i> Buka di Arsip POS v2.0
+                </button>
+              </div>
+
               <!-- Kontainer 7 KPI Utama (Dirender Otomatis oleh js/report_notif.js) -->
               <div id="bos-kpi-container" class="bos-kpi-stack">
                 <div class="bos-loading-box">
@@ -1490,6 +1508,219 @@
 
                   <div id="ai-config-list">
                     <div class="ai-empty-note">Memuat daftar APP_CONFIG...</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+          <!-- ====================================================================== -->
+          <!-- JEMBATAN ARSIP POS V2.0 (READ-ONLY RAMAH LANSIA — #page-arsip-v2)      -->
+          <!-- ====================================================================== -->
+          <section id="page-arsip-v2" class="page-section">
+            <div class="bos-page-wrap">
+              <div class="bos-hero-header">
+                <div>
+                  <h2 class="bos-main-title">
+                    <i class="fas fa-box-archive"></i> Arsip Historis POS v2.0
+                  </h2>
+                  <p id="av2-status-bar" class="bos-status-bar">
+                    Arsip pembukuan pra-Desember 2026 (Mode Baca-Saja Aman).
+                  </p>
+                </div>
+                <div class="bos-header-actions">
+                  <button type="button" id="btn-av2-refresh" class="rn-btn rn-btn-secondary bos-refresh-btn">
+                    <i class="fas fa-rotate-right"></i> Perbarui
+                  </button>
+                </div>
+              </div>
+
+              <!-- Kotak Penolakan Akses untuk Karyawan & Supir -->
+              <div id="av2-access-denied" class="bos-alert-box bos-alert-danger" style="display: none;"></div>
+
+              <div id="av2-main-content">
+                <!-- 3 Tombol Tab Navigasi Besar (Min-Height 48px) -->
+                <div class="av2-tabs-nav" role="tablist" aria-label="Menu Arsip POS v2.0">
+                  <button
+                    type="button"
+                    id="av2-tab-btn-bulanan"
+                    class="av2-tab-btn active"
+                    data-av2-tab="bulanan"
+                  >
+                    <i class="fas fa-chart-column"></i> Laporan Bulanan
+                  </button>
+                  <button
+                    type="button"
+                    id="av2-tab-btn-kas"
+                    class="av2-tab-btn"
+                    data-av2-tab="kas"
+                  >
+                    <i class="fas fa-money-bill-transfer"></i> Cari Rekap Kas
+                  </button>
+                  <button
+                    type="button"
+                    id="av2-tab-btn-transaksi"
+                    class="av2-tab-btn"
+                    data-av2-tab="transaksi"
+                  >
+                    <i class="fas fa-receipt"></i> Riwayat Transaksi &amp; Cek Harga
+                  </button>
+                </div>
+
+                <!-- ================================================================ -->
+                <!-- PANEL TAB 1: LAPORAN BULANAN (KHUSUS BOS & ADMIN)                -->
+                <!-- ================================================================ -->
+                <div id="av2-panel-bulanan" class="av2-tab-panel">
+                  <div class="bos-filter-block">
+                    <div class="bos-filter-label">1. Pilih Cabang Arsip:</div>
+                    <div class="bos-cabang-group">
+                      <button type="button" class="bos-cabang-btn av2-bulanan-cabang-btn" data-cabang="korpri">
+                        <i class="fas fa-store"></i> Korpri
+                      </button>
+                      <button type="button" class="bos-cabang-btn av2-bulanan-cabang-btn" data-cabang="pringsewu">
+                        <i class="fas fa-store"></i> Pringsewu
+                      </button>
+                      <button type="button" class="bos-cabang-btn av2-bulanan-cabang-btn active" data-cabang="all">
+                        <i class="fas fa-layer-group"></i> Gabungan
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="bos-filter-block">
+                    <div class="bos-filter-label">2. Pilih Bulan Arsip (1-Klik):</div>
+                    <div id="av2-bulanan-month-pills" class="av2-month-pills">
+                      <div class="bos-empty-note">Memuat daftar bulan arsip...</div>
+                    </div>
+                    <div id="av2-bulanan-select-wrap" class="bos-bulan-picker" style="display: none;">
+                      <label for="av2-bulanan-month-select" class="av2-inline-label">Semua Bulan Tersedia:</label>
+                      <select id="av2-bulanan-month-select" class="rn-input"></select>
+                    </div>
+                  </div>
+
+                  <div id="av2-bulanan-result" class="bos-kpi-stack">
+                    <div class="bos-loading-box">
+                      <i class="fas fa-spinner fa-spin"></i>
+                      <div>Menyiapkan Laporan Bulanan Arsip v2.0...</div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- ================================================================ -->
+                <!-- PANEL TAB 2: CARI REKAP KAS (KHUSUS BOS & ADMIN)                 -->
+                <!-- ================================================================ -->
+                <div id="av2-panel-kas" class="av2-tab-panel" style="display: none;">
+                  <div class="bos-filter-block">
+                    <div class="bos-filter-label">1. Pilih Cabang Arus Kas:</div>
+                    <div class="bos-cabang-group">
+                      <button type="button" class="bos-cabang-btn av2-kas-cabang-btn" data-cabang="korpri">
+                        <i class="fas fa-store"></i> Korpri
+                      </button>
+                      <button type="button" class="bos-cabang-btn av2-kas-cabang-btn" data-cabang="pringsewu">
+                        <i class="fas fa-store"></i> Pringsewu
+                      </button>
+                      <button type="button" class="bos-cabang-btn av2-kas-cabang-btn active" data-cabang="all">
+                        <i class="fas fa-layer-group"></i> Gabungan
+                      </button>
+                    </div>
+
+                    <div class="av2-filter-grid">
+                      <div>
+                        <label for="av2-kas-bulan" class="bos-filter-label">2. Pilih Bulan (Opsional):</label>
+                        <div class="av2-month-clear-row">
+                          <input type="month" id="av2-kas-bulan" class="rn-input" />
+                          <button type="button" id="btn-av2-kas-clear-bulan" class="rn-btn rn-btn-secondary" title="Kosongkan filter bulan">
+                            Semua Bulan
+                          </button>
+                        </div>
+                      </div>
+                      <div>
+                        <label for="av2-kas-keyword" class="bos-filter-label">3. Kata Kunci (Opsional):</label>
+                        <input
+                          type="text"
+                          id="av2-kas-keyword"
+                          class="rn-input"
+                          placeholder="Contoh: Bensin, Gaji, Belanja Stok..."
+                          autocomplete="off"
+                        />
+                      </div>
+                    </div>
+
+                    <label class="av2-checkbox-row" for="av2-kas-include-setoran">
+                      <input type="checkbox" id="av2-kas-include-setoran" />
+                      <span>Sertakan Setoran Internal (Prive / Pindah Kas)</span>
+                    </label>
+
+                    <div class="av2-search-submit-wrap">
+                      <button type="button" id="btn-av2-kas-cari" class="rn-btn rn-btn-primary av2-btn-full">
+                        <i class="fas fa-magnifying-glass"></i> Cari Rekap Kas v2.0
+                      </button>
+                    </div>
+                  </div>
+
+                  <div id="av2-kas-result">
+                    <div class="bos-empty-note">
+                      Pilih <b>Bulan</b> atau ketik <b>Kata Kunci</b>, lalu tekan tombol <b>Cari Rekap Kas v2.0</b>.
+                    </div>
+                  </div>
+                </div>
+
+                <!-- ================================================================ -->
+                <!-- PANEL TAB 3: RIWAYAT TRANSAKSI & CEK HARGA (MANAJER/BOS/ADMIN)   -->
+                <!-- ================================================================ -->
+                <div id="av2-panel-transaksi" class="av2-tab-panel" style="display: none;">
+                  <div class="bos-filter-block">
+                    <div class="bos-filter-label">1. Pilih Cabang Operasional:</div>
+                    <div class="av2-two-col-group">
+                      <button type="button" class="bos-cabang-btn av2-trx-cabang-btn active" data-cabang="korpri">
+                        <i class="fas fa-store"></i> Korpri
+                      </button>
+                      <button type="button" class="bos-cabang-btn av2-trx-cabang-btn" data-cabang="pringsewu">
+                        <i class="fas fa-store"></i> Pringsewu
+                      </button>
+                    </div>
+
+                    <div class="bos-filter-label" style="margin-top: 14px;">2. Mode Pencarian (1-Klik):</div>
+                    <div class="av2-two-col-group">
+                      <button type="button" class="bos-periode-btn av2-trx-mode-btn active" data-mode="nota">
+                        <i class="fas fa-file-lines"></i> Nota / Pelanggan / Kasir
+                      </button>
+                      <button type="button" class="bos-periode-btn av2-trx-mode-btn" data-mode="barang">
+                        <i class="fas fa-tags"></i> Nama Barang / Cek Harga
+                      </button>
+                    </div>
+
+                    <div class="av2-filter-grid">
+                      <div>
+                        <label for="av2-trx-bulan" class="bos-filter-label">3. Pilih Bulan (Opsional):</label>
+                        <div class="av2-month-clear-row">
+                          <input type="month" id="av2-trx-bulan" class="rn-input" />
+                          <button type="button" id="btn-av2-trx-clear-bulan" class="rn-btn rn-btn-secondary" title="Kosongkan filter bulan">
+                            Semua Bulan
+                          </button>
+                        </div>
+                      </div>
+                      <div>
+                        <label for="av2-trx-keyword" class="bos-filter-label">4. Kata Kunci (Opsional):</label>
+                        <input
+                          type="text"
+                          id="av2-trx-keyword"
+                          class="rn-input"
+                          placeholder="Ketik ID nota, nama pelanggan, atau nama kasir..."
+                          autocomplete="off"
+                        />
+                      </div>
+                    </div>
+
+                    <div class="av2-search-submit-wrap">
+                      <button type="button" id="btn-av2-trx-cari" class="rn-btn rn-btn-primary av2-btn-full">
+                        <i class="fas fa-magnifying-glass"></i> Cari Transaksi &amp; Harga v2.0
+                      </button>
+                    </div>
+                  </div>
+
+                  <div id="av2-trx-result">
+                    <div class="bos-empty-note">
+                      Pilih <b>Bulan</b> atau ketik <b>Kata Kunci</b> (misal nama pelanggan atau nama barang untuk cek harga lama), lalu tekan <b>Cari Transaksi &amp; Harga v2.0</b>.
+                    </div>
                   </div>
                 </div>
               </div>
@@ -2699,6 +2930,41 @@
       </div>
     </div>
 
+    <!-- ================================================================== -->
+    <!-- MODAL DETAIL NOTA ARSIP POS V2.0 (READ-ONLY + SALIN KE WA)         -->
+    <!-- ================================================================== -->
+    <div id="modal-arsip-v2-detail" class="modal-overlay no-print" style="display: none;">
+      <div class="modal-content modal-content-lg">
+        <div class="modal-header">
+          <h3 id="av2-modal-detail-title"><i class="fas fa-file-invoice"></i> Detail Nota Arsip v2.0</h3>
+          <button
+            type="button"
+            id="btn-av2-close-detail-x"
+            class="av2-modal-close-icon"
+            aria-label="Tutup detail nota"
+          >
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+
+        <div id="av2-modal-detail-body" class="av2-modal-body">
+          <div class="bos-loading-box">
+            <i class="fas fa-spinner fa-spin"></i>
+            <div>Memuat detail nota...</div>
+          </div>
+        </div>
+
+        <div class="av2-modal-footer">
+          <button type="button" id="btn-av2-copy-wa" class="rn-btn av2-btn-wa">
+            <i class="fab fa-whatsapp"></i> Salin Ringkasan ke WA
+          </button>
+          <button type="button" id="btn-av2-close-detail" class="rn-btn rn-btn-secondary">
+            <i class="fas fa-xmark"></i> Tutup
+          </button>
+        </div>
+      </div>
+    </div>
+
   </div>
 
   <!-- Library html2canvas untuk Render Struk PNG 384px di iOS -->
@@ -2716,6 +2982,7 @@
   <script src="./js/driver_customer.js"></script>
   <script src="./js/damiu_mutasi.js"></script>
   <script src="./js/report_notif.js"></script>
+  <script src="./js/archive_v2.js"></script>
   <script src="./js/ai_inbox.js"></script>
   <script src="./js/combobox.js"></script>
 </body>

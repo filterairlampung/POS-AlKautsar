@@ -5013,3 +5013,528 @@ td {
     flex: 1 1 auto;
   }
 }
+
+/* =====================================================================
+   JEMBATAN ARSIP POS V2.0 — UI RAMAH LANSIA (.av2-*)
+   ===================================================================== */
+
+.av2-bos-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+  border: 2px solid #f59e0b;
+  background: #fffbeb;
+}
+
+.av2-bos-banner-content {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.av2-bos-banner-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #fef3c7;
+  color: #b45309;
+  font-size: 19px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.av2-bos-banner-text strong {
+  display: block;
+  font-size: 16px;
+  color: #78350f;
+  margin-bottom: 4px;
+}
+
+.av2-bos-banner-text p {
+  margin: 0;
+  font-size: 14.5px;
+  color: #92400e;
+  line-height: 1.45;
+}
+
+.av2-bos-jump-btn {
+  min-height: 50px;
+  width: 100%;
+  background: #b45309;
+  color: #ffffff;
+  border: 2px solid #92400e;
+  font-size: 16px;
+}
+
+.av2-bos-jump-btn:hover:not(:disabled) {
+  background: #92400e;
+}
+
+.av2-tabs-nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.av2-tab-btn {
+  min-height: 50px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 2px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 15.5px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  transition: all 0.15s ease;
+}
+
+.av2-tab-btn.active {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.15);
+}
+
+.av2-two-col-group {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.av2-month-pills {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+  gap: 8px;
+}
+
+.av2-month-pill-btn {
+  min-height: 48px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 2px solid #cbd5e1;
+  background: #f8fafc;
+  color: #1e293b;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.av2-month-pill-btn.active {
+  background: #005a9c;
+  border-color: #005a9c;
+  color: #ffffff;
+}
+
+.av2-inline-label {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.av2-saldo-notice-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: #eff6ff;
+  border: 2px solid #93c5fd;
+  color: #1e3a8a;
+  font-size: 15px;
+}
+
+.av2-saldo-notice-box i {
+  font-size: 20px;
+  margin-top: 2px;
+  color: #1d4ed8;
+}
+
+.av2-filter-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+@media (min-width: 640px) {
+  .av2-filter-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.av2-month-clear-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.av2-month-clear-row .rn-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.av2-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  font-size: 15px;
+  font-weight: 700;
+  color: #1e293b;
+  cursor: pointer;
+}
+
+.av2-checkbox-row input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.av2-search-submit-wrap {
+  margin-top: 14px;
+}
+
+.av2-btn-full {
+  width: 100%;
+  min-height: 50px;
+}
+
+.av2-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.av2-summary-box {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-left: 5px solid #334155;
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.av2-summary-blue { border-left-color: #005a9c; }
+.av2-summary-green { border-left-color: #059669; }
+.av2-summary-red { border-left-color: #dc2626; }
+
+.av2-summary-label {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #475569;
+}
+
+.av2-summary-val {
+  font-size: 20px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.av2-record-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.av2-record-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 14px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.av2-record-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.av2-record-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 15px;
+  color: #0f172a;
+}
+
+.av2-nota-id {
+  font-size: 16px;
+  color: #0f172a;
+}
+
+.av2-record-amount {
+  font-size: 18px;
+  font-weight: 800;
+  text-align: right;
+}
+
+.av2-trx-laba {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #047857;
+  margin-top: 2px;
+}
+
+.av2-record-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 6px;
+  word-break: break-word;
+}
+
+.av2-record-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  font-size: 14px;
+  color: #475569;
+}
+
+.av2-matched-items {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  color: #0c4a6e;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+
+.av2-record-actions {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed #e2e8f0;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.av2-badge-rekap-lama {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: #fef3c7;
+  border: 1px solid #f59e0b;
+  color: #92400e;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.av2-badge-internal {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: #f3e8ff;
+  border: 1px solid #d8b4fe;
+  color: #6b21a8;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.av2-pagination-bar {
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.av2-pagination-single {
+  justify-content: center;
+  font-size: 14.5px;
+  color: #475569;
+}
+
+.av2-pagination-info {
+  font-size: 15px;
+  color: #1e293b;
+  text-align: center;
+}
+
+.av2-pagination-info small {
+  display: block;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.av2-modal-close-icon {
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 18px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.av2-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 12px 0 16px;
+}
+
+.av2-detail-meta-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  font-size: 17px;
+  color: #0f172a;
+}
+
+.av2-detail-section-label {
+  font-size: 15.5px;
+  font-weight: 800;
+  color: #1e293b;
+}
+
+.av2-detail-items-box {
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.av2-detail-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.av2-detail-item-row:last-child {
+  border-bottom: none;
+}
+
+.av2-detail-item-name {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 3px;
+}
+
+.av2-detail-item-idx {
+  color: #64748b;
+  margin-right: 4px;
+}
+
+.av2-detail-item-code {
+  color: #64748b;
+  font-weight: 600;
+  margin-left: 4px;
+}
+
+.av2-detail-item-calc {
+  font-size: 14.5px;
+  color: #334155;
+}
+
+.av2-detail-item-profit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 4px;
+  font-size: 13.5px;
+  color: #047857;
+}
+
+.av2-detail-item-subtotal {
+  font-size: 16px;
+  font-weight: 800;
+  color: #0f172a;
+  white-space: nowrap;
+}
+
+.av2-detail-grand-total span,
+.av2-detail-grand-total strong {
+  font-size: 18px;
+  font-weight: 800;
+  color: #004477;
+}
+
+.av2-detail-profit-total span,
+.av2-detail-profit-total strong {
+  color: #047857;
+  font-weight: 800;
+}
+
+.av2-modal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.av2-btn-wa {
+  min-height: 50px;
+  background: #15803d;
+  color: #ffffff;
+  flex: 1 1 220px;
+}
+
+.av2-btn-wa:hover:not(:disabled) {
+  background: #166534;
+}
+
+@media (max-width: 600px) {
+  .av2-tabs-nav,
+  .av2-two-col-group {
+    grid-template-columns: 1fr;
+  }
+
+  .av2-record-actions .rn-btn,
+  .av2-pagination-bar .rn-btn,
+  .av2-modal-footer .rn-btn {
+    width: 100%;
+  }
+
+  .av2-pagination-info {
+    width: 100%;
+    order: -1;
+  }
+}
