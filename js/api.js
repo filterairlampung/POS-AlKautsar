@@ -219,9 +219,18 @@ window.POS_API = (function () {
   }
 
   function pindahKasInternal(payload, clientRequestId) {
-    return request("pindahKasInternal", payload, {
-      clientRequestId: clientRequestId || generateClientRequestId("PKI")
-    });
+    const raw = payload || {};
+    const arah =
+      String(raw.arah || "").trim().toUpperCase() === "REK_TOKO_KE_KAS"
+        ? "REK_TOKO_KE_KAS"
+        : "KAS_KE_REK_TOKO";
+    return request(
+      "pindahKasInternal",
+      Object.assign({}, raw, { arah }),
+      {
+        clientRequestId: clientRequestId || generateClientRequestId("PKI")
+      }
+    );
   }
 
   function simpanMutasiStok(payload, clientRequestId) {

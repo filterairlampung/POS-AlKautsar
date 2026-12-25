@@ -405,6 +405,14 @@ window.POS_REPORT_NOTIF = (function () {
     }
 
     const labaClass = laba.total >= 0 ? "bos-kpi-green" : "bos-kpi-red";
+    const cabangLaporan = String((data && data.cabang) || state.bosCabang || "all")
+      .trim()
+      .toLowerCase();
+    const showRekeningTokoBos =
+      cabangLaporan === "all" ||
+      (window.POS_CONFIG && typeof window.POS_CONFIG.isRekeningTokoEnabled === "function"
+        ? window.POS_CONFIG.isRekeningTokoEnabled(cabangLaporan)
+        : cabangLaporan === "korpri");
 
     container.innerHTML = `
       ${bandingCabangHtml}
@@ -448,12 +456,16 @@ window.POS_REPORT_NOTIF = (function () {
       <div class="bos-kpi-card bos-kpi-teal">
         <div class="bos-kpi-header">
           <span class="bos-kpi-num">4</span>
-          <span class="bos-kpi-title">Posisi Uang Saat Ini (3 Akun Kas)</span>
+          <span class="bos-kpi-title">Posisi Uang Saat Ini (${showRekeningTokoBos ? "3 Akun Kas" : "2 Akun Kas"})</span>
         </div>
         <div class="bos-kpi-value">${formatRp(uang.totalSemuaKas)}</div>
         <div class="bos-kpi-breakdown">
           <div class="bos-breakdown-row"><span><i class="fas fa-cash-register"></i> Kas Laci (Tunai Toko)</span><strong>${formatRp(uang.kasLaci)}</strong></div>
-          <div class="bos-breakdown-row"><span><i class="fas fa-building-columns"></i> Rekening Toko</span><strong>${formatRp(uang.rekeningToko)}</strong></div>
+          ${
+            showRekeningTokoBos
+              ? `<div class="bos-breakdown-row"><span><i class="fas fa-building-columns"></i> Rekening Toko</span><strong>${formatRp(uang.rekeningToko)}</strong></div>`
+              : ""
+          }
           <div class="bos-breakdown-row"><span><i class="fas fa-wallet"></i> Rekening Bunda</span><strong>${formatRp(uang.rekeningBunda)}</strong></div>
           ${
             uang.setoranPrivePeriode > 0
@@ -1228,6 +1240,26 @@ window.POS_REPORT_NOTIF = (function () {
 
     if (bosSec) observer.observe(bosSec, { attributes: true });
     if (notifSec) observer.observe(notifSec, { attributes: true });
+
+    if (document.body) {
+      const branchObserver = new MutationObserver(() => {
+        const rawBr = String(document.body.getAttribute("data-branch") || "")
+          .trim()
+          .toLowerCase();
+        const nextBr = rawBr === "korpri" || rawBr === "pringsewu" ? rawBr : "all";
+        if (state.bosCabang !== nextBr) {
+          state.bosCabang = nextBr;
+          syncBosFilterUI();
+          if (bosSec && bosSec.classList.contains("active")) {
+            loadLaporanBos();
+          }
+        }
+      });
+      branchObserver.observe(document.body, {
+        attributes: true,
+        attributeFilter: ["data-branch"]
+      });
+    }
   }
 
   function init() {

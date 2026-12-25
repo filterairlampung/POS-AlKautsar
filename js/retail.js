@@ -35,6 +35,7 @@ window.POS_RETAIL = (function () {
     isSubmittingTrx: false,
     isSubmittingKas: false,
     isSubmittingPindahKas: false,
+    pindahKasArah: "KAS_KE_REK_TOKO",
     isSubmittingMutasi: false,
     mutasiBatch: [], // [{ idBarang, namaBarang, qtyPcs, infoSatuan, keterangan }]
     riwayatTab: "trx",
@@ -168,26 +169,53 @@ window.POS_RETAIL = (function () {
     state.cabang = session.activeCabang || "korpri";
     state.cart = [];
     state.editTarget = null;
+    state.ringkasanKolomUang = null;
     updateKasirEditBanner();
     state.mutasiBatch = [];
     state.selectedKategori = "SEMUA";
 
     initStaticFormControls();
+    const kuEl = document.getElementById("riwayat-kolom-uang");
+    if (kuEl) {
+      kuEl.innerHTML = '<p class="empty-state-text">Memuat ringkasan kas cabang...</p>';
+    }
     await loadBootstrap();
   }
 
+  function isRekTokoEnabledForBranch(cabang) {
+    const target = cabang !== undefined ? cabang : state.cabang;
+    if (window.POS_CONFIG && typeof window.POS_CONFIG.isRekeningTokoEnabled === "function") {
+      return window.POS_CONFIG.isRekeningTokoEnabled(target);
+    }
+    return String(target || "").trim().toLowerCase() === "korpri";
+  }
+
+  function syncAkunKasDropdown(selectOrId, cabang, options) {
+    const targetBranch = cabang !== undefined ? cabang : state.cabang;
+    if (window.POS_CONFIG && typeof window.POS_CONFIG.syncAkunKasSelect === "function") {
+      return window.POS_CONFIG.syncAkunKasSelect(selectOrId, targetBranch, options);
+    }
+    return "";
+  }
+
+  function syncBranchCashControls() {
+    syncAkunKasDropdown("kas-akun-kas", state.cabang);
+    syncAkunKasDropdown("checkout-akun-kas", state.cabang);
+
+    const cardPindah = document.getElementById("card-pindah-kas-internal");
+    if (cardPindah) {
+      if (isRekTokoEnabledForBranch(state.cabang)) {
+        cardPindah.style.display = "";
+        setPindahKasArah(state.pindahKasArah || "KAS_KE_REK_TOKO");
+      } else {
+        cardPindah.style.display = "none";
+      }
+    }
+  }
+
   function initStaticFormControls() {
-    // Isi pilihan Akun Kas di Form Arus Kas & Modal Checkout
-    const akunOpts = (window.POS_CONFIG && window.POS_CONFIG.AKUN_KAS_OPTIONS) || [];
-    const akunHtml = akunOpts
-      .map((opt) => `<option value="${escapeHtml(opt.value)}">${escapeHtml(opt.label)}</option>`)
-      .join("");
-
-    const kasAkunEl = document.getElementById("kas-akun-kas");
-    if (kasAkunEl) kasAkunEl.innerHTML = akunHtml;
-
-    const checkoutAkunEl = document.getElementById("checkout-akun-kas");
-    if (checkoutAkunEl) checkoutAkunEl.innerHTML = akunHtml;
+    // Sinkronisasi dropdown Akun Kas & kartu Pindah Kas Internal sesuai cabang aktif
+    syncBranchCashControls();
 
     // Isi pilihan COA sesuai kategori default Arus Kas
     populateCoaOptions();
@@ -325,6 +353,7 @@ window.POS_RETAIL = (function () {
     } else if (pageId === "page-harga-khusus") {
       renderHargaKhusus();
     } else if (pageId === "page-arus-kas") {
+      syncBranchCashControls();
       populateCoaOptions();
     } else if (pageId === "page-mutasi-stok") {
       renderMutasiSelect();
@@ -839,8 +868,10 @@ window.POS_RETAIL = (function () {
       if (metodeEl) metodeEl.value = et.metode || "Tunai";
       onCheckoutMetodeChange();
       if (et.akunKas) {
-        const akunEl = document.getElementById("checkout-akun-kas");
-        if (akunEl) akunEl.value = et.akunKas;
+        syncAkunKasDropdown("checkout-akun-kas", state.cabang, {
+          preferredValue: et.akunKas,
+          fallbackForRekToko: "Rekening Bunda"
+        });
       }
       if (statusEl) statusEl.value = et.status || "Lunas";
       if (bayarEl) bayarEl.value = et.bayar || 0;
@@ -1041,12 +1072,16 @@ window.POS_RETAIL = (function () {
     const akunEl = document.getElementById("checkout-akun-kas");
     if (!akunEl) return;
 
-    if (metode === "Tunai") {
-      akunEl.value = "Kas Laci";
-    } else {
-      // Korpri -> Rekening Toko; Pringsewu -> Rekening Bunda (tetap bisa diubah manual)
-      akunEl.value = state.cabang === "korpri" ? "Rekening Toko" : "Rekening Bunda";
-    }
+    const targetAkun =
+      metode === "Tunai"
+        ? "Kas Laci"
+        : isRekTokoEnabledForBranch(state.cabang)
+        ? "Rekening Toko"
+        : "Rekening Bunda";
+    syncAkunKasDropdown(akunEl, state.cabang, {
+      preferredValue: targetAkun,
+      fallbackForRekToko: "Rekening Bunda"
+    });
     state.checkoutMdrManual = false; updateCheckoutMdrPreview(false);
   }
 
@@ -1521,13 +1556,13 @@ async function loadKolomUangArusKas() {
         ? `${escapeHtml(periode.tglMulai)} s/d ${escapeHtml(periode.tglAkhir)}`
         : escapeHtml(periode.tglMulai || isoToDmy(getTodayWibIso()));
 
-    // RBAC & Aturan Cabang untuk Saldo Rekening Toko:
+    // RBAC & Isolasi Cabang untuk Saldo Rekening Toko:
     // - Sembunyikan jika null/undefined (Karyawan/Supir)
-    // - Di cabang Pringsewu, sembunyikan otomatis bila nilainya 0 (atau null)
+    // - Hanya tampilkan di cabang yang mengaktifkan Rekening Toko (Korpri); sembunyikan total di Pringsewu
     const hasRekTokoVal =
       posisi.saldoRekeningToko !== null && posisi.saldoRekeningToko !== undefined;
     const rekTokoNum = Number(posisi.saldoRekeningToko) || 0;
-    const tampilRekToko = hasRekTokoVal && !(cb === "pringsewu" && rekTokoNum === 0);
+    const tampilRekToko = hasRekTokoVal && isRekTokoEnabledForBranch(cb);
 
     const kartuRekTokoHtml = tampilRekToko
       ? `
@@ -1675,16 +1710,85 @@ async function loadKolomUangArusKas() {
 
     const form = document.getElementById("form-arus-kas");
     if (form) form.reset();
+    syncBranchCashControls();
     populateCoaOptions();
 
     window.POS_AUTH.showToast(res.pesan || "Arus kas berhasil dicatat.", "success");
-    
+    loadRiwayatOperasional();
+  }
+
+  function setPindahKasArah(arah) {
+    const norm =
+      String(arah || "").trim().toUpperCase() === "REK_TOKO_KE_KAS"
+        ? "REK_TOKO_KE_KAS"
+        : "KAS_KE_REK_TOKO";
+    state.pindahKasArah = norm;
+
+    const hiddenEl = document.getElementById("pindah-kas-arah");
+    if (hiddenEl) hiddenEl.value = norm;
+
+    const btnSetor = document.getElementById("btn-pindah-arah-setor");
+    const btnTarik = document.getElementById("btn-pindah-arah-tarik");
+    if (btnSetor) btnSetor.classList.toggle("active", norm === "KAS_KE_REK_TOKO");
+    if (btnTarik) btnTarik.classList.toggle("active", norm === "REK_TOKO_KE_KAS");
+
+    const infoText = document.getElementById("pindah-kas-info-text");
+    const lblNominal = document.getElementById("label-pindah-kas-nominal");
+    const inpNominal = document.getElementById("pindah-kas-nominal");
+    const lblKet = document.getElementById("label-pindah-kas-keterangan");
+    const inpKet = document.getElementById("pindah-kas-keterangan");
+    const btnSubmit = document.getElementById("btn-pindah-kas");
+
+    if (norm === "REK_TOKO_KE_KAS") {
+      if (infoText) {
+        infoText.innerHTML =
+          "Memindahkan uang dari <b>Rekening Toko</b> ke <b>Kas Laci</b> (Tarik / Isi Laci). Saldo kas otomatis seimbang &amp; <b>tidak dihitung</b> sebagai Omzet, Pengeluaran, maupun Setoran Bunda.";
+      }
+      if (lblNominal) lblNominal.textContent = "Nominal Tarik / Isi ke Kas Laci (Rp)";
+      if (inpNominal) inpNominal.placeholder = "Contoh: 500000";
+      if (lblKet) lblKet.textContent = "Keterangan / Nama Penarik Dana (Opsional)";
+      if (inpKet) inpKet.placeholder = "Contoh: Tarik tunai ATM untuk tambah uang kembalian laci";
+      if (btnSubmit && !state.isSubmittingPindahKas) {
+        btnSubmit.innerHTML = '<i class="fas fa-money-bill-transfer"></i> Tarik / Isi ke Kas Laci';
+      }
+    } else {
+      if (infoText) {
+        infoText.innerHTML =
+          "Memindahkan uang dari <b>Kas Laci</b> ke <b>Rekening Toko</b> (Setor Tunai). Saldo kas otomatis seimbang &amp; <b>tidak dihitung</b> sebagai Omzet, Pengeluaran, maupun Setoran Bunda.";
+      }
+      if (lblNominal) lblNominal.textContent = "Nominal Setor ke Rekening Toko (Rp)";
+      if (inpNominal) inpNominal.placeholder = "Contoh: 1500000";
+      if (lblKet) lblKet.textContent = "Keterangan / Nama Penyetor (Opsional)";
+      if (inpKet) inpKet.placeholder = "Contoh: Setor tunai ke ATM/Bank oleh Rega";
+      if (btnSubmit && !state.isSubmittingPindahKas) {
+        btnSubmit.innerHTML = '<i class="fas fa-paper-plane"></i> Pindahkan ke Rekening Toko';
+      }
+    }
   }
 
   async function submitPindahKasInternal(event) {
     event.preventDefault();
     if (state.isSubmittingPindahKas) return;
     if (!ensureOperationalBranch("memindahkan kas internal")) return;
+    if (!isRekTokoEnabledForBranch(state.cabang)) {
+      window.POS_AUTH.showToast(
+        "Fitur Pindah Kas Internal hanya tersedia untuk Cabang Korpri.",
+        "error"
+      );
+      return;
+    }
+
+    const arahInput = (document.getElementById("pindah-kas-arah") || {}).value || state.pindahKasArah;
+    const arah =
+      String(arahInput || "").trim().toUpperCase() === "REK_TOKO_KE_KAS"
+        ? "REK_TOKO_KE_KAS"
+        : "KAS_KE_REK_TOKO";
+    const isTarikKeKas = arah === "REK_TOKO_KE_KAS";
+    const akunDari = isTarikKeKas ? "Rekening Toko" : "Kas Laci";
+    const akunKe = isTarikKeKas ? "Kas Laci" : "Rekening Toko";
+    const arahRingkas = isTarikKeKas
+      ? "Rekening Toko -> Kas Laci (Tarik / Isi Laci)"
+      : "Kas Laci -> Rekening Toko (Setor Tunai)";
 
     const nominal = Math.max(
       0,
@@ -1701,8 +1805,9 @@ async function loadKolomUangArusKas() {
     const tglLabel = tanggalIso ? isoToDmy(tanggalIso) : "Hari Ini (WIB)";
     const konfirm = window.confirm(
       `Konfirmasi Pindah Kas Internal (${state.cabang.toUpperCase()}):\n\n` +
-        `Dari: Kas Laci\n` +
-        `Ke: Rekening Toko\n` +
+        `Arah: ${arahRingkas}\n` +
+        `Dari: ${akunDari}\n` +
+        `Ke: ${akunKe}\n` +
         `Nominal: ${formatRupiah(nominal)}\n` +
         `Tanggal: ${tglLabel}\n\n` +
         `Lanjutkan pencatatan?`
@@ -1718,6 +1823,7 @@ async function loadKolomUangArusKas() {
 
     const res = await window.POS_API.pindahKasInternal(
       {
+        arah,
         nominal,
         keterangan,
         tanggalCustom: tanggalIso ? isoToDmy(tanggalIso) : ""
@@ -1728,8 +1834,8 @@ async function loadKolomUangArusKas() {
     state.isSubmittingPindahKas = false;
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = '<i class="fas fa-paper-plane"></i> Pindahkan ke Rekening Toko';
     }
+    setPindahKasArah(arah);
 
     if (!res.sukses || !res.data) {
       window.POS_AUTH.showToast(res.pesan || "Gagal memproses pindah kas internal.", "error");
@@ -1738,8 +1844,13 @@ async function loadKolomUangArusKas() {
 
     const form = document.getElementById("form-pindah-kas");
     if (form) form.reset();
+    setPindahKasArah("KAS_KE_REK_TOKO");
 
-    window.POS_AUTH.showToast(res.pesan || "Pindah kas internal berhasil dicatat!", "success");
+    window.POS_AUTH.showToast(
+      res.pesan || `Pindah kas internal (${arahRingkas}) sebesar ${formatRupiah(nominal)} berhasil dicatat!`,
+      "success"
+    );
+    await loadRiwayatOperasional();
   }
 
   async function submitTutupKas(event) {
@@ -2205,7 +2316,11 @@ async function loadKolomUangArusKas() {
       `  (Setoran: ${formatRupiah(bunda.setoranToko)} | TF Langsung: ${formatRupiah(bunda.transferLangsungPelanggan)})`,
       `• *Sisa Uang Laci: ${formatRupiah(sisaLaci)}*`
     ];
-    if (posisi.saldoRekeningToko !== null && posisi.saldoRekeningToko !== undefined && !(state.cabang === "pringsewu" && Number(posisi.saldoRekeningToko) === 0)) {
+    if (
+      isRekTokoEnabledForBranch(state.cabang) &&
+      posisi.saldoRekeningToko !== null &&
+      posisi.saldoRekeningToko !== undefined
+    ) {
       waLines.push(`• Saldo Rekening Toko: ${formatRupiah(posisi.saldoRekeningToko)}`);
     }
     const waText = waLines.join("\n");
@@ -3170,6 +3285,7 @@ async function loadKolomUangArusKas() {
     loadKolomUangArusKas,
     renderKolomUangArusKas,
     submitArusKas,
+    setPindahKasArah,
     submitPindahKasInternal,
     submitTutupKas,
 

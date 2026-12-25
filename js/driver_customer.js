@@ -188,18 +188,59 @@ window.POS_DRIVER_CUSTOMER = (function () {
     return wib.toISOString().slice(11, 16);
   }
 
-  function populateAkunKasSelect(selectId, defaultVal) {
+  function getActiveBranchId() {
+    const s = getSession();
+    if (s && s.activeCabang) return String(s.activeCabang).trim().toLowerCase();
+    return String((document.body && document.body.getAttribute("data-branch")) || "korpri")
+      .trim()
+      .toLowerCase();
+  }
+
+  function isRekTokoAllowed(cabang) {
+    const cb = cabang !== undefined ? cabang : getActiveBranchId();
+    if (window.POS_CONFIG && typeof window.POS_CONFIG.isRekeningTokoEnabled === "function") {
+      return window.POS_CONFIG.isRekeningTokoEnabled(cb);
+    }
+    return String(cb || "").trim().toLowerCase() === "korpri";
+  }
+
+  function populateAkunKasSelect(selectId, defaultVal, cabangOverride) {
     const el = document.getElementById(selectId);
     if (!el) return;
-    const opts = (window.POS_CONFIG && window.POS_CONFIG.AKUN_KAS_OPTIONS) || [
+    const cb = cabangOverride !== undefined ? cabangOverride : getActiveBranchId();
+
+    if (window.POS_CONFIG && typeof window.POS_CONFIG.syncAkunKasSelect === "function") {
+      window.POS_CONFIG.syncAkunKasSelect(el, cb, {
+        preferredValue: defaultVal,
+        fallbackForRekToko: "Rekening Bunda",
+        defaultValue: "Kas Laci"
+      });
+      return;
+    }
+
+    const allowRekToko = isRekTokoAllowed(cb);
+    const rawOpts = (window.POS_CONFIG && window.POS_CONFIG.AKUN_KAS_OPTIONS) || [
       { value: "Kas Laci", label: "Kas Laci" },
       { value: "Rekening Toko", label: "Rekening Toko" },
       { value: "Rekening Bunda", label: "Rekening Bunda" }
     ];
+    const opts = rawOpts.filter((o) => allowRekToko || o.value !== "Rekening Toko");
+    const prevVal = defaultVal || el.value || "Kas Laci";
     el.innerHTML = opts
       .map((o) => `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`)
       .join("");
-    if (defaultVal) el.value = defaultVal;
+    if (opts.some((o) => o.value === prevVal)) {
+      el.value = prevVal;
+    } else {
+      el.value = prevVal === "Rekening Toko" ? "Rekening Bunda" : "Kas Laci";
+    }
+  }
+
+  function syncAllDriverCashSelects() {
+    const cb = getActiveBranchId();
+    populateAkunKasSelect("lunasi-akun-kas", undefined, cb);
+    populateAkunKasSelect("verif-akun-cash", undefined, cb);
+    populateAkunKasSelect("verif-akun-transfer", undefined, cb);
   }
 
   // ==========================================================================
@@ -896,12 +937,14 @@ window.POS_DRIVER_CUSTOMER = (function () {
 
   function onLunasiMetodeChange() {
     const metode = (document.getElementById("lunasi-metode") || {}).value || "Tunai";
-    const akunEl = document.getElementById("lunasi-akun-kas");
-    const s = getSession();
-    if (akunEl) {
-      if (metode === "Tunai") akunEl.value = "Kas Laci";
-      else akunEl.value = s && s.activeCabang === "korpri" ? "Rekening Toko" : "Rekening Bunda";
-    }
+    const cb = getActiveBranchId();
+    const targetAkun =
+      metode === "Tunai"
+        ? "Kas Laci"
+        : isRekTokoAllowed(cb)
+        ? "Rekening Toko"
+        : "Rekening Bunda";
+    populateAkunKasSelect("lunasi-akun-kas", targetAkun, cb);
     state.lunasiMdrManual = false;
     recalcLunasiMdr(false);
   }
@@ -1662,10 +1705,10 @@ window.POS_DRIVER_CUSTOMER = (function () {
       `;
     }
 
-    populateAkunKasSelect("verif-akun-cash", "Kas Laci");
-    const sVerif = getSession();
-    const defaultTrfAkun = sVerif && sVerif.activeCabang === "korpri" ? "Rekening Toko" : "Rekening Bunda";
-    populateAkunKasSelect("verif-akun-transfer", defaultTrfAkun);
+    const cbVerif = getActiveBranchId();
+    populateAkunKasSelect("verif-akun-cash", "Kas Laci", cbVerif);
+    const defaultTrfAkun = isRekTokoAllowed(cbVerif) ? "Rekening Toko" : "Rekening Bunda";
+    populateAkunKasSelect("verif-akun-transfer", defaultTrfAkun, cbVerif);
 
     document.getElementById("verif-cash").value = String(tugas.bayarCashLapangan || 0);
     document.getElementById("verif-transfer").value = String(tugas.bayarTransferLapangan || 0);
@@ -1784,9 +1827,11 @@ window.POS_DRIVER_CUSTOMER = (function () {
     // Amati perpindahan cabang pada <body data-branch="...">
     const bodyObs = new MutationObserver(() => {
       state.pelangganList = [];
+      syncAllDriverCashSelects();
       refreshActivePageIfRelevant();
     });
     bodyObs.observe(document.body, { attributes: true, attributeFilter: ["data-branch"] });
+    syncAllDriverCashSelects();
 
     // Invalidasi cache barang saat Master Barang / Bootstrap diperbarui
     window.addEventListener("pos:produkUpdated", () => {

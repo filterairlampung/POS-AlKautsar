@@ -88,6 +88,87 @@ window.POS_CONFIG = (function () {
     { value: "Rekening Bunda", label: "Rekening Bunda (Transfer/QRIS/Shopee)" }
   ];
 
+  function normalizeBranchId(cabang) {
+    return String(cabang || "").trim().toLowerCase();
+  }
+
+  function isRekeningTokoEnabled(cabang) {
+    return normalizeBranchId(cabang) === "korpri";
+  }
+
+  function getValidAkunKasForBranch(cabang) {
+    return isRekeningTokoEnabled(cabang)
+      ? ["Kas Laci", "Rekening Toko", "Rekening Bunda"]
+      : ["Kas Laci", "Rekening Bunda"];
+  }
+
+  function getValidAkunKasOptionsForBranch(cabang, options) {
+    const opts = options || {};
+    const allowedValues = getValidAkunKasForBranch(cabang);
+    const useShortLabel = Boolean(opts.useShortLabel);
+    const extraOptions = Array.isArray(opts.extraOptions) ? opts.extraOptions : [];
+
+    const baseList = AKUN_KAS_OPTIONS.filter((o) => allowedValues.includes(o.value)).map((o) => ({
+      value: o.value,
+      label: useShortLabel ? o.value : o.label
+    }));
+
+    return baseList.concat(
+      extraOptions.map((ex) => ({
+        value: String(ex.value || ""),
+        label: String(ex.label || ex.value || "")
+      }))
+    );
+  }
+
+  /**
+   * Filter & render ulang <option> pada <select> akun kas sesuai cabang target.
+   * Otomatis memindahkan nilai terpilih ke "Rekening Bunda" (atau "Kas Laci")
+   * bila nilai sebelumnya ("Rekening Toko") tidak tersedia di cabang target.
+   */
+  function syncAkunKasSelect(selectOrId, cabang, options) {
+    const el =
+      typeof selectOrId === "string" ? document.getElementById(selectOrId) : selectOrId;
+    if (!el) return "";
+
+    const opts = options || {};
+    const prevVal =
+      opts.preferredValue !== undefined && opts.preferredValue !== null && opts.preferredValue !== ""
+        ? String(opts.preferredValue)
+        : String(el.value || "");
+
+    const optionList = getValidAkunKasOptionsForBranch(cabang, opts);
+    const validValues = optionList.map((o) => o.value);
+
+    el.innerHTML = "";
+    optionList.forEach((item) => {
+      const optEl = document.createElement("option");
+      optEl.value = item.value;
+      optEl.textContent = item.label;
+      el.appendChild(optEl);
+    });
+
+    let nextVal = "";
+    if (prevVal && validValues.includes(prevVal)) {
+      nextVal = prevVal;
+    } else if (prevVal === "Rekening Toko") {
+      const rekFallback = opts.fallbackForRekToko || "Rekening Bunda";
+      nextVal = validValues.includes(rekFallback)
+        ? rekFallback
+        : validValues.includes("Kas Laci")
+        ? "Kas Laci"
+        : validValues[0] || "";
+    } else {
+      const defVal = opts.defaultValue || "Kas Laci";
+      nextVal = validValues.includes(defVal) ? defVal : validValues[0] || "";
+    }
+
+    if (nextVal) {
+      el.value = nextVal;
+    }
+    return el.value;
+  }
+
   const COA_OPTIONS = {
     Pemasukan: [
       { code: "401-PENJUALAN", label: "401 - Penjualan Kasir / Ritel" },
@@ -294,6 +375,10 @@ window.POS_CONFIG = (function () {
     ROLES,
     VOID_ALLOWED_ROLES,
     AKUN_KAS_OPTIONS,
+    isRekeningTokoEnabled,
+    getValidAkunKasForBranch,
+    getValidAkunKasOptionsForBranch,
+    syncAkunKasSelect,
     COA_OPTIONS,
     MENU_ITEMS,
     IS_LOCAL_DEV,

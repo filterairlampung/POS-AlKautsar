@@ -117,7 +117,85 @@ window.POS_DAMIU_MUTASI = (function () {
 
   function getActiveBranch() {
     const s = getSession();
-    return s && s.activeCabang ? String(s.activeCabang).toLowerCase() : "";
+    if (s && s.activeCabang) return String(s.activeCabang).trim().toLowerCase();
+    return String((document.body && document.body.getAttribute("data-branch")) || "")
+      .trim()
+      .toLowerCase();
+  }
+
+  function isRekTokoEnabledBranch(cabang) {
+    const target = cabang !== undefined ? cabang : getActiveBranch();
+    if (window.POS_CONFIG && typeof window.POS_CONFIG.isRekeningTokoEnabled === "function") {
+      return window.POS_CONFIG.isRekeningTokoEnabled(target);
+    }
+    return String(target || "").trim().toLowerCase() === "korpri";
+  }
+
+  function syncAkunKasForBranch(selectId, cabang, opts) {
+    const el = $(selectId);
+    if (!el) return "";
+    if (window.POS_CONFIG && typeof window.POS_CONFIG.syncAkunKasSelect === "function") {
+      return window.POS_CONFIG.syncAkunKasSelect(el, cabang, opts);
+    }
+    return el.value;
+  }
+
+  function syncDamiuBranchCashDropdowns() {
+    const br = getActiveBranch() || "korpri";
+
+    // 1. Proyek DAMIU (Biaya [+Talangan], Pembayaran Termin, Reimburse)
+    syncAkunKasForBranch("biaya-sumber-dana", br, {
+      extraOptions: [{ value: "Talangan", label: "Talangan (Belum Memotong Kas Toko)" }],
+      fallbackForRekToko: "Rekening Bunda",
+      defaultValue: "Kas Laci"
+    });
+    onChangeSumberDanaBiaya();
+
+    const metodeBayar = ($("bayar-damiu-metode") && $("bayar-damiu-metode").value) || "Transfer";
+    const defaultBayarAkun =
+      metodeBayar === "Tunai"
+        ? "Kas Laci"
+        : isRekTokoEnabledBranch(br)
+        ? "Rekening Toko"
+        : "Rekening Bunda";
+    syncAkunKasForBranch("bayar-damiu-akun", br, {
+      useShortLabel: true,
+      fallbackForRekToko: "Rekening Bunda",
+      defaultValue: defaultBayarAkun
+    });
+
+    syncAkunKasForBranch("reimburse-akun-kas", br, {
+      useShortLabel: true,
+      fallbackForRekToko: "Rekening Bunda",
+      defaultValue: "Kas Laci"
+    });
+
+    // 2. Mutasi Antar Cabang: filter silang Asal vs Tujuan
+    const cabangAsal = br === "pringsewu" ? "pringsewu" : "korpri";
+    const rawTujuan = $("mutasi-cabang-tujuan") && $("mutasi-cabang-tujuan").value;
+    const cabangTujuan = rawTujuan
+      ? String(rawTujuan).trim().toLowerCase()
+      : cabangAsal === "korpri"
+      ? "pringsewu"
+      : "korpri";
+
+    syncAkunKasForBranch("mutasi-akun-asal", cabangAsal, {
+      useShortLabel: true,
+      fallbackForRekToko: "Rekening Bunda",
+      defaultValue: "Kas Laci"
+    });
+    syncAkunKasForBranch("mutasi-akun-tujuan", cabangTujuan, {
+      useShortLabel: true,
+      fallbackForRekToko: "Rekening Bunda",
+      defaultValue: "Kas Laci"
+    });
+
+    // 3. Verifikasi Terima Mutasi (mengikuti cabang penerima aktif)
+    syncAkunKasForBranch("terima-mutasi-akun-tujuan", br, {
+      useShortLabel: true,
+      fallbackForRekToko: "Rekening Bunda",
+      defaultValue: "Kas Laci"
+    });
   }
 
   function canSeeHppMargin() {
@@ -885,12 +963,19 @@ window.POS_DAMIU_MUTASI = (function () {
 
   function onBayarProyekMetodeChange() {
     const metode = ($("bayar-damiu-metode") && $("bayar-damiu-metode").value) || "Transfer";
-    const akunEl = $("bayar-damiu-akun");
     const br = getActiveBranch();
-    if (akunEl) {
-      if (metode === "Tunai") akunEl.value = "Kas Laci";
-      else akunEl.value = br === "korpri" ? "Rekening Toko" : "Rekening Bunda";
-    }
+    const targetAkun =
+      metode === "Tunai"
+        ? "Kas Laci"
+        : isRekTokoEnabledBranch(br)
+        ? "Rekening Toko"
+        : "Rekening Bunda";
+    syncAkunKasForBranch("bayar-damiu-akun", br, {
+      useShortLabel: true,
+      preferredValue: targetAkun,
+      fallbackForRekToko: "Rekening Bunda",
+      defaultValue: targetAkun
+    });
     state.bayarProyekMdrManual = false;
     recalcBayarProyekMdr(false);
   }
@@ -1005,6 +1090,12 @@ window.POS_DAMIU_MUTASI = (function () {
     state.notaBase64 = "";
     state.notaMime = "image/jpeg";
     if ($("biaya-foto-info")) $("biaya-foto-info").textContent = "";
+    syncAkunKasForBranch("biaya-sumber-dana", getActiveBranch(), {
+      extraOptions: [{ value: "Talangan", label: "Talangan (Belum Memotong Kas Toko)" }],
+      preferredValue: "Kas Laci",
+      fallbackForRekToko: "Rekening Bunda",
+      defaultValue: "Kas Laci"
+    });
     onChangeSumberItemBiaya();
   }
 
@@ -1101,7 +1192,12 @@ window.POS_DAMIU_MUTASI = (function () {
     $("reimburse-biaya-id").value = biayaId;
     $("reimburse-info-text").textContent = `Reimburse talangan untuk "${namaItem}" sebesar ${formatRp(subtotal)}.`;
     $("reimburse-tanggal").value = todayWIB();
-    $("reimburse-akun-kas").value = "Kas Laci";
+    syncAkunKasForBranch("reimburse-akun-kas", getActiveBranch(), {
+      useShortLabel: true,
+      preferredValue: "Kas Laci",
+      fallbackForRekToko: "Rekening Bunda",
+      defaultValue: "Kas Laci"
+    });
     $("reimburse-catatan").value = "";
     openModal("modal-reimburse-damiu");
   }
@@ -1430,8 +1526,19 @@ window.POS_DAMIU_MUTASI = (function () {
     $("mutasi-tipe").value = "STOK";
     $("mutasi-keterangan").value = "";
     $("mutasi-nominal-kas").value = "";
-    $("mutasi-akun-asal").value = "Kas Laci";
-    $("mutasi-akun-tujuan").value = "Kas Laci";
+    // Validasi silang: Akun Asal mengikuti cabang asal, Akun Tujuan mengikuti cabang tujuan
+    syncAkunKasForBranch("mutasi-akun-asal", branch, {
+      useShortLabel: true,
+      preferredValue: "Kas Laci",
+      fallbackForRekToko: "Rekening Bunda",
+      defaultValue: "Kas Laci"
+    });
+    syncAkunKasForBranch("mutasi-akun-tujuan", tujuan, {
+      useShortLabel: true,
+      preferredValue: "Kas Laci",
+      fallbackForRekToko: "Rekening Bunda",
+      defaultValue: "Kas Laci"
+    });
     state.mutasiCart = [];
 
     const selBarang = $("mutasi-picker-barang");
@@ -1592,7 +1699,13 @@ window.POS_DAMIU_MUTASI = (function () {
     if (grpAkun) {
       grpAkun.style.display = m.tipeMutasi === "KAS" ? "block" : "none";
       if (m.tipeMutasi === "KAS") {
-        $("terima-mutasi-akun-tujuan").value = m.akunKasTujuan || "Kas Laci";
+        const cabangPenerima = String(m.cabangTujuan || getActiveBranch() || "").trim().toLowerCase();
+        syncAkunKasForBranch("terima-mutasi-akun-tujuan", cabangPenerima, {
+          useShortLabel: true,
+          preferredValue: m.akunKasTujuan || "Kas Laci",
+          fallbackForRekToko: "Rekening Bunda",
+          defaultValue: "Kas Laci"
+        });
       }
     }
 
@@ -1726,12 +1839,21 @@ if ($("bayar-damiu-mdr-nominal")) $("bayar-damiu-mdr-nominal").addEventListener(
     const branchObs = new MutationObserver(() => {
       state.pelangganList = [];
       state.pelangganLoadedForBranch = "";
+      const br = getActiveBranch();
+      if (br === "korpri" || br === "pringsewu") {
+        const nextTujuan = br === "korpri" ? "pringsewu" : "korpri";
+        if ($("mutasi-cabang-tujuan")) $("mutasi-cabang-tujuan").value = nextTujuan;
+        if ($("mutasi-asal-label")) $("mutasi-asal-label").textContent = br.toUpperCase();
+        if ($("mutasi-tujuan-label")) $("mutasi-tujuan-label").textContent = nextTujuan.toUpperCase();
+      }
+      syncDamiuBranchCashDropdowns();
       const pDamiu = $("page-damiu");
       const pMutasi = $("page-mutasi-cabang");
       if (pDamiu && pDamiu.classList.contains("active")) loadDamiuPage();
       if (pMutasi && pMutasi.classList.contains("active")) loadMutasiCabangPage();
     });
     branchObs.observe(document.body, { attributes: true, attributeFilter: ["data-branch"] });
+    syncDamiuBranchCashDropdowns();
   }
 
   if (document.readyState === "loading") {
