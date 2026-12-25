@@ -611,6 +611,7 @@
                     <select id="mutasi-jenis" onchange="POS_RETAIL.onMutasiJenisChange()">
                       <option value="MASUK">Barang Masuk (Restock +)</option>
                       <option value="KELUAR">Barang Keluar (Pemakaian / Rusak -)</option>
+                      <option value="KONVERSI">🔄 Rakit / Konversi Stok (Keluar &amp; Masuk Sekaligus)</option>
                     </select>
                   </div>
                   <div class="input-group">
@@ -651,56 +652,161 @@
                 </button>
               </div>
 
-              <!-- Tambah Item ke Daftar Batch -->
-              <div class="mutasi-item-box">
-                <div class="input-group">
-                  <label for="mutasi-barang-select">Pilih Barang</label>
-                  <select id="mutasi-barang-select"></select>
+              <!-- Mode Standar: MASUK / KELUAR Batch -->
+              <div id="mutasi-standar-section">
+                <!-- Tambah Item ke Daftar Batch -->
+                <div class="mutasi-item-box">
+                  <div class="input-group">
+                    <label for="mutasi-barang-select">Pilih Barang</label>
+                    <select id="mutasi-barang-select"></select>
+                  </div>
+
+                  <div class="satuan-row">
+                    <div>
+                      <label class="sub-label" for="mutasi-satuan-mode">Satuan Input</label>
+                      <select id="mutasi-satuan-mode" onchange="POS_RETAIL.updateMutasiPreview()">
+                        <option value="Pcs">Pcs / Satuan</option>
+                        <option value="Dus">Dus / Karton</option>
+                        <option value="Bal">Bal / Sak</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="sub-label" for="mutasi-qty-input">Jumlah</label>
+                      <input
+                        type="number"
+                        id="mutasi-qty-input"
+                        min="1"
+                        value="1"
+                        oninput="POS_RETAIL.updateMutasiPreview()"
+                      >
+                    </div>
+                    <div id="mutasi-konversi-wrap" style="display: none;">
+                      <label class="sub-label" for="mutasi-isi-per-satuan">Isi Pcs / Satuan</label>
+                      <input
+                        type="number"
+                        id="mutasi-isi-per-satuan"
+                        min="1"
+                        value="1"
+                        oninput="POS_RETAIL.updateMutasiPreview()"
+                      >
+                    </div>
+                  </div>
+
+                  <div class="preview-pcs-box">
+                    Total Mutasi Item: <span id="mutasi-preview-pcs">1</span> Pcs
+                  </div>
+
+                  <button type="button" class="btn-tambah-item-batch" onclick="POS_RETAIL.addMutasiItem()">
+                    <i class="fas fa-plus"></i> Tambah ke Daftar Batch
+                  </button>
                 </div>
 
-                <div class="satuan-row">
-                  <div>
-                    <label class="sub-label" for="mutasi-satuan-mode">Satuan Input</label>
-                    <select id="mutasi-satuan-mode" onchange="POS_RETAIL.updateMutasiPreview()">
-                      <option value="Pcs">Pcs / Satuan</option>
-                      <option value="Dus">Dus / Karton</option>
-                      <option value="Bal">Bal / Sak</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label class="sub-label" for="mutasi-qty-input">Jumlah</label>
-                    <input
-                      type="number"
-                      id="mutasi-qty-input"
-                      min="1"
-                      value="1"
-                      oninput="POS_RETAIL.updateMutasiPreview()"
-                    >
-                  </div>
-                  <div id="mutasi-konversi-wrap" style="display: none;">
-                    <label class="sub-label" for="mutasi-isi-per-satuan">Isi Pcs / Satuan</label>
-                    <input
-                      type="number"
-                      id="mutasi-isi-per-satuan"
-                      min="1"
-                      value="1"
-                      oninput="POS_RETAIL.updateMutasiPreview()"
-                    >
-                  </div>
+                <!-- Daftar Batch -->
+                <div id="mutasi-batch-list" class="mutasi-table-box">
+                  <p class="empty-mutasi-text">Belum ada barang di daftar mutasi.</p>
                 </div>
-
-                <div class="preview-pcs-box">
-                  Total Mutasi Item: <span id="mutasi-preview-pcs">1</span> Pcs
-                </div>
-
-                <button type="button" class="btn-tambah-item-batch" onclick="POS_RETAIL.addMutasiItem()">
-                  <i class="fas fa-plus"></i> Tambah ke Daftar Batch
-                </button>
               </div>
 
-              <!-- Daftar Batch -->
-              <div id="mutasi-batch-list" class="mutasi-table-box">
-                <p class="empty-mutasi-text">Belum ada barang di daftar mutasi.</p>
+              <!-- Mode Rakit / Konversi Stok: 2 Blok (Bahan Keluar & Hasil Masuk) -->
+              <div id="mutasi-konversi-section" style="display: none;">
+                <div class="konversi-helper-banner">
+                  <i class="fas fa-arrows-spin"></i>
+                  <span>Pilih manual <b>Bahan Dipakai (-)</b> dan <b>Hasil Jadi (+)</b> dari Master Barang. Stok disesuaikan sekaligus tanpa memengaruhi Arus Kas.</span>
+                </div>
+
+                <div class="konversi-panels-grid">
+                  <!-- Blok 1: Bahan Dipakai / Keluar (-) -->
+                  <div class="konversi-panel konversi-panel-keluar">
+                    <div class="konversi-panel-header">
+                      <div class="konversi-panel-title">
+                        <span class="konversi-sign-badge sign-keluar">&minus;</span>
+                        <div>
+                          <strong>Bahan Dipakai / Keluar (-)</strong>
+                          <small>Stok bahan berkurang</small>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="input-group">
+                      <label for="konversi-keluar-select">Pilih Bahan (Master Barang)</label>
+                      <select id="konversi-keluar-select" onchange="POS_RETAIL.updateKonversiSelectInfo('KELUAR')"></select>
+                    </div>
+
+                    <div id="konversi-keluar-stok-info" class="konversi-stok-hint">
+                      Pilih bahan untuk melihat sisa stok tersedia.
+                    </div>
+
+                    <div class="konversi-qty-row">
+                      <div class="konversi-qty-col">
+                        <label class="sub-label" for="konversi-keluar-qty">Qty Keluar</label>
+                        <input
+                          type="number"
+                          id="konversi-keluar-qty"
+                          min="1"
+                          value="1"
+                          oninput="POS_RETAIL.updateKonversiSelectInfo('KELUAR')"
+                        >
+                      </div>
+                      <button
+                        type="button"
+                        class="btn-konversi-add btn-konversi-keluar"
+                        onclick="POS_RETAIL.addKonversiItem('KELUAR')"
+                      >
+                        + Tambah Bahan
+                      </button>
+                    </div>
+
+                    <div id="konversi-keluar-list" class="konversi-list-box">
+                      <p class="empty-konversi-text">Belum ada bahan dipakai yang ditambahkan.</p>
+                    </div>
+                  </div>
+
+                  <!-- Blok 2: Hasil Jadi / Masuk (+) -->
+                  <div class="konversi-panel konversi-panel-masuk">
+                    <div class="konversi-panel-header">
+                      <div class="konversi-panel-title">
+                        <span class="konversi-sign-badge sign-masuk">+</span>
+                        <div>
+                          <strong>Hasil Jadi / Masuk (+)</strong>
+                          <small>Stok hasil bertambah</small>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="input-group">
+                      <label for="konversi-masuk-select">Pilih Hasil Jadi (Master Barang)</label>
+                      <select id="konversi-masuk-select" onchange="POS_RETAIL.updateKonversiSelectInfo('MASUK')"></select>
+                    </div>
+
+                    <div id="konversi-masuk-stok-info" class="konversi-stok-hint">
+                      Pilih barang hasil untuk melihat stok saat ini.
+                    </div>
+
+                    <div class="konversi-qty-row">
+                      <div class="konversi-qty-col">
+                        <label class="sub-label" for="konversi-masuk-qty">Qty Masuk</label>
+                        <input
+                          type="number"
+                          id="konversi-masuk-qty"
+                          min="1"
+                          value="1"
+                          oninput="POS_RETAIL.updateKonversiSelectInfo('MASUK')"
+                        >
+                      </div>
+                      <button
+                        type="button"
+                        class="btn-konversi-add btn-konversi-masuk"
+                        onclick="POS_RETAIL.addKonversiItem('MASUK')"
+                      >
+                        + Tambah Hasil
+                      </button>
+                    </div>
+
+                    <div id="konversi-masuk-list" class="konversi-list-box">
+                      <p class="empty-konversi-text">Belum ada barang hasil jadi yang ditambahkan.</p>
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <button

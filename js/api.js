@@ -239,6 +239,12 @@ window.POS_API = (function () {
     });
   }
 
+  function simpanKonversiStok(payload, clientRequestId) {
+    return request("simpanKonversiStok", payload, {
+      clientRequestId: clientRequestId || generateClientRequestId("CNV")
+    });
+  }
+
   function tutupKas(tanggalStr = "") {
     return request("tutupKas", { tanggalStr });
   }
@@ -539,6 +545,7 @@ window.POS_API = (function () {
     voidArusKas,
     pindahKasInternal,
     simpanMutasiStok,
+    simpanKonversiStok,
     tutupKas,
     getRiwayatOperasional,
     getDetailTransaksi,

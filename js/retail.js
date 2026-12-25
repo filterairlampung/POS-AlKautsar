@@ -38,6 +38,8 @@ window.POS_RETAIL = (function () {
     pindahKasArah: "KAS_KE_REK_TOKO",
     isSubmittingMutasi: false,
     mutasiBatch: [], // [{ idBarang, namaBarang, qtyPcs, infoSatuan, keterangan }]
+    konversiKeluar: [], // [{ idBarang, namaBarang, qty, satuan }]
+    konversiMasuk: [], // [{ idBarang, namaBarang, qty, satuan }]
     riwayatTab: "trx",
     riwayatPeriod: "hari_ini", // "hari_ini" | "kemarin" | "semua"
     riwayatTrx: [],
@@ -172,6 +174,8 @@ window.POS_RETAIL = (function () {
     state.ringkasanKolomUang = null;
     updateKasirEditBanner();
     state.mutasiBatch = [];
+    state.konversiKeluar = [];
+    state.konversiMasuk = [];
     state.selectedKategori = "SEMUA";
 
     initStaticFormControls();
@@ -338,6 +342,7 @@ window.POS_RETAIL = (function () {
     renderHargaKhusus();
     renderMutasiSelect();
     renderMutasiBatchList();
+    renderKonversiLists();
     fillPengaturanForm();
     window.dispatchEvent(
       new CustomEvent("pos:produkUpdated", {
@@ -360,6 +365,7 @@ window.POS_RETAIL = (function () {
       onMutasiJenisChange();
       updateMutasiPreview();
       renderMutasiBatchList();
+      renderKonversiLists();
     } else if (pageId === "page-riwayat") {
       loadRiwayatOperasional();
     } else if (pageId === "page-pengaturan-struk") {
@@ -1890,36 +1896,349 @@ async function loadKolomUangArusKas() {
   }
 
   // ==========================================================================
-  // 7. MUTASI STOK BATCH (MASUK / KELUAR + KONVERSI SATUAN)
+  // 7. MUTASI STOK BATCH & MODE RAKIT / KONVERSI STOK
   // ==========================================================================
+
+  function roundQty2(val) {
+    return Math.round((Number(val) || 0) * 100) / 100;
+  }
+
+  function ensureKonversiCombobox() {
+    if (!window.POS_COMBOBOX || typeof window.POS_COMBOBOX.enhance !== "function") return;
+    window.POS_COMBOBOX.enhance("mutasi-barang-select", {
+      placeholder: "Ketik cari nama / kode barang..."
+    });
+    window.POS_COMBOBOX.enhance("konversi-keluar-select", {
+      placeholder: "Ketik cari bahan yang dipakai..."
+    });
+    window.POS_COMBOBOX.enhance("konversi-masuk-select", {
+      placeholder: "Ketik cari barang hasil jadi..."
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", ensureKonversiCombobox);
+  } else {
+    setTimeout(ensureKonversiCombobox, 0);
+  }
 
   function renderMutasiSelect() {
     const sel = document.getElementById("mutasi-barang-select");
-    if (!sel) return;
+    const selKeluar = document.getElementById("konversi-keluar-select");
+    const selMasuk = document.getElementById("konversi-masuk-select");
 
     if (state.produk.length === 0) {
-      sel.innerHTML = '<option value="">-- Belum ada data barang --</option>';
+      const emptyOpt = '<option value="">-- Belum ada data barang --</option>';
+      if (sel) sel.innerHTML = emptyOpt;
+      if (selKeluar) selKeluar.innerHTML = emptyOpt;
+      if (selMasuk) selMasuk.innerHTML = emptyOpt;
+      ensureKonversiCombobox();
+      updateKonversiSelectInfo("KELUAR");
+      updateKonversiSelectInfo("MASUK");
       return;
     }
 
-    sel.innerHTML = state.produk
+    const prevStd = sel ? sel.value : "";
+    const prevKeluar = selKeluar ? selKeluar.value : "";
+    const prevMasuk = selMasuk ? selMasuk.value : "";
+
+    const optionsHtml = state.produk
       .map(
         (p) =>
           `<option value="${escapeHtml(p.id)}">${escapeHtml(p.nama)} (Stok: ${p.stok} ${escapeHtml(p.satuan || "Pcs")})</option>`
       )
       .join("");
+
+    if (sel) {
+      sel.innerHTML = optionsHtml;
+      if (prevStd && state.produk.some((p) => p.id === prevStd)) {
+        sel.value = prevStd;
+      }
+    }
+
+    if (selKeluar) {
+      selKeluar.innerHTML =
+        '<option value="">-- Pilih bahan yang dipakai --</option>' + optionsHtml;
+      selKeluar.value =
+        prevKeluar && state.produk.some((p) => p.id === prevKeluar) ? prevKeluar : "";
+    }
+
+    if (selMasuk) {
+      selMasuk.innerHTML =
+        '<option value="">-- Pilih barang hasil jadi --</option>' + optionsHtml;
+      selMasuk.value =
+        prevMasuk && state.produk.some((p) => p.id === prevMasuk) ? prevMasuk : "";
+    }
+
+    ensureKonversiCombobox();
+    if (window.POS_COMBOBOX && typeof window.POS_COMBOBOX.refresh === "function") {
+      window.POS_COMBOBOX.refresh("mutasi-barang-select");
+      window.POS_COMBOBOX.refresh("konversi-keluar-select");
+      window.POS_COMBOBOX.refresh("konversi-masuk-select");
+    }
+
+    updateKonversiSelectInfo("KELUAR");
+    updateKonversiSelectInfo("MASUK");
+    renderKonversiLists();
   }
 
   function onMutasiJenisChange() {
     const jenis = (document.getElementById("mutasi-jenis") || {}).value || "MASUK";
     const isKeluar = jenis === "KELUAR";
+    const isKonversi = jenis === "KONVERSI";
+
+    const standarSec = document.getElementById("mutasi-standar-section");
+    const konversiSec = document.getElementById("mutasi-konversi-section");
     const reqSpan = document.getElementById("mutasi-ket-req");
-    if (reqSpan) {
-      reqSpan.style.display = isKeluar ? "inline" : "none";
-    }
     const warnBanner = document.getElementById("mutasi-keluar-warning");
-    if (warnBanner) {
-      warnBanner.style.display = isKeluar ? "flex" : "none";
+    const btnSimpan = document.getElementById("btn-simpan-mutasi");
+    const ketInput = document.getElementById("mutasi-ket-global");
+
+    if (isKonversi) {
+      if (konversiSec) konversiSec.style.display = "block";
+      if (standarSec) standarSec.style.display = "none";
+      if (warnBanner) warnBanner.style.display = "none";
+      if (reqSpan) reqSpan.style.display = "inline";
+      if (btnSimpan && !state.isSubmittingMutasi) {
+        btnSimpan.textContent = "🔄 Simpan Rakit / Konversi Stok";
+      }
+      if (ketInput) {
+        ketInput.placeholder = "Contoh: Rakit 10 Galon Kran / Susun 5 Tutup Biru";
+      }
+      ensureKonversiCombobox();
+      updateKonversiSelectInfo("KELUAR");
+      updateKonversiSelectInfo("MASUK");
+      renderKonversiLists();
+    } else {
+      if (konversiSec) konversiSec.style.display = "none";
+      if (standarSec) standarSec.style.display = "block";
+      if (warnBanner) warnBanner.style.display = isKeluar ? "flex" : "none";
+      if (reqSpan) reqSpan.style.display = isKeluar ? "inline" : "none";
+      if (btnSimpan && !state.isSubmittingMutasi) {
+        btnSimpan.innerHTML =
+          '<i class="fas fa-check-circle"></i> Simpan Semua Stok Masuk / Keluar';
+      }
+      if (ketInput) {
+        ketInput.placeholder = "Contoh: Kiriman Supplier / Barang Rusak";
+      }
+    }
+  }
+
+  function updateKonversiSelectInfo(tipe) {
+    const isKeluar = String(tipe || "").toUpperCase() === "KELUAR";
+    const sel = document.getElementById(
+      isKeluar ? "konversi-keluar-select" : "konversi-masuk-select"
+    );
+    const qtyEl = document.getElementById(
+      isKeluar ? "konversi-keluar-qty" : "konversi-masuk-qty"
+    );
+    const infoEl = document.getElementById(
+      isKeluar ? "konversi-keluar-stok-info" : "konversi-masuk-stok-info"
+    );
+    if (!infoEl) return;
+
+    const idBrg = sel ? sel.value : "";
+    const prod = state.produk.find((p) => p.id === idBrg);
+    if (!prod) {
+      infoEl.classList.remove("is-warn");
+      infoEl.textContent = isKeluar
+        ? "Pilih bahan untuk melihat sisa stok tersedia."
+        : "Pilih barang hasil untuk melihat stok saat ini.";
+      return;
+    }
+
+    const satuan = prod.satuan || "Pcs";
+    const stokSaatIni = roundQty2(prod.stok);
+    const listSame = isKeluar ? state.konversiKeluar : state.konversiMasuk;
+    const existing = listSame.find((x) => x.idBarang === prod.id);
+    const sudahDiList = existing ? roundQty2(existing.qty) : 0;
+    const inputQty = Math.max(0, roundQty2(qtyEl ? qtyEl.value : 0));
+    const totalSim = roundQty2(sudahDiList + inputQty);
+
+    if (isKeluar) {
+      const sisaSetelah = roundQty2(stokSaatIni - totalSim);
+      const kurang = totalSim > stokSaatIni || stokSaatIni <= 0;
+      infoEl.classList.toggle("is-warn", kurang);
+      if (kurang) {
+        infoEl.textContent = `⚠️ Stok tersedia: ${stokSaatIni} ${satuan} (tidak cukup untuk keluar ${totalSim} ${satuan}).`;
+      } else {
+        infoEl.textContent = `Stok tersedia: ${stokSaatIni} ${satuan} → Sisa setelah dipakai: ${sisaSetelah} ${satuan}`;
+      }
+    } else {
+      const akhirSetelah = roundQty2(stokSaatIni + totalSim);
+      infoEl.classList.remove("is-warn");
+      infoEl.textContent = `Stok saat ini: ${stokSaatIni} ${satuan} → Menjadi: ${akhirSetelah} ${satuan}`;
+    }
+  }
+
+  function addKonversiItem(tipe) {
+    if (!ensureOperationalBranch("menambah item rakit / konversi stok")) return;
+
+    const isKeluar = String(tipe || "").toUpperCase() === "KELUAR";
+    const sel = document.getElementById(
+      isKeluar ? "konversi-keluar-select" : "konversi-masuk-select"
+    );
+    const qtyEl = document.getElementById(
+      isKeluar ? "konversi-keluar-qty" : "konversi-masuk-qty"
+    );
+
+    const idBrg = sel ? String(sel.value || "").trim() : "";
+    const prod = state.produk.find((p) => p.id === idBrg);
+    if (!prod) {
+      window.POS_AUTH.showToast(
+        isKeluar
+          ? "Pilih bahan yang dipakai terlebih dahulu."
+          : "Pilih barang hasil jadi terlebih dahulu.",
+        "warning"
+      );
+      return;
+    }
+
+    const qtyAdd = roundQty2(qtyEl ? qtyEl.value : 0);
+    if (!qtyAdd || qtyAdd <= 0) {
+      window.POS_AUTH.showToast("Jumlah barang harus lebih dari 0.", "warning");
+      return;
+    }
+
+    const oppositeList = isKeluar ? state.konversiMasuk : state.konversiKeluar;
+    if (oppositeList.some((x) => x.idBarang === prod.id)) {
+      window.POS_AUTH.showToast(
+        `Barang "${prod.nama}" sudah ada di daftar ${isKeluar ? "Hasil Jadi (+)" : "Bahan Dipakai (-)"}. Barang yang sama tidak boleh keluar sekaligus masuk.`,
+        "warning"
+      );
+      return;
+    }
+
+    const targetList = isKeluar ? state.konversiKeluar : state.konversiMasuk;
+    const existing = targetList.find((x) => x.idBarang === prod.id);
+    const newTotalQty = roundQty2((existing ? existing.qty : 0) + qtyAdd);
+    const satuan = prod.satuan || "Pcs";
+    const stokSaatIni = roundQty2(prod.stok);
+
+    if (isKeluar && newTotalQty > stokSaatIni) {
+      window.POS_AUTH.showToast(
+        `Stok "${prod.nama}" tidak cukup! Sisa stok tersedia: ${stokSaatIni} ${satuan} (diminta: ${newTotalQty} ${satuan}).`,
+        "warning"
+      );
+      updateKonversiSelectInfo("KELUAR");
+      return;
+    }
+
+    if (existing) {
+      existing.qty = newTotalQty;
+      existing.namaBarang = prod.nama;
+      existing.satuan = satuan;
+    } else {
+      targetList.push({
+        idBarang: prod.id,
+        namaBarang: prod.nama,
+        qty: newTotalQty,
+        satuan
+      });
+    }
+
+    if (qtyEl) qtyEl.value = 1;
+    if (sel) sel.value = "";
+    updateKonversiSelectInfo(isKeluar ? "KELUAR" : "MASUK");
+    renderKonversiLists();
+  }
+
+  function removeKonversiItem(tipe, index) {
+    const isKeluar = String(tipe || "").toUpperCase() === "KELUAR";
+    const targetList = isKeluar ? state.konversiKeluar : state.konversiMasuk;
+    if (index >= 0 && index < targetList.length) {
+      targetList.splice(index, 1);
+    }
+    renderKonversiLists();
+    updateKonversiSelectInfo(isKeluar ? "KELUAR" : "MASUK");
+  }
+
+  function renderKonversiLists() {
+    const boxKeluar = document.getElementById("konversi-keluar-list");
+    const boxMasuk = document.getElementById("konversi-masuk-list");
+
+    if (boxKeluar) {
+      if (state.konversiKeluar.length === 0) {
+        boxKeluar.innerHTML =
+          '<p class="empty-konversi-text">Belum ada bahan dipakai yang ditambahkan.</p>';
+      } else {
+        boxKeluar.innerHTML = state.konversiKeluar
+          .map((it, idx) => {
+            const prod = state.produk.find((p) => p.id === it.idBarang);
+            const satuan = (prod && prod.satuan) || it.satuan || "Pcs";
+            const stokAwal = roundQty2(prod ? prod.stok : 0);
+            const qty = roundQty2(it.qty);
+            const stokAkhir = roundQty2(stokAwal - qty);
+            const isKurang = stokAwal < qty;
+
+            return `
+              <div class="konversi-item-row${isKurang ? " is-insufficient" : ""}">
+                <div class="konversi-item-main">
+                  <div class="konversi-item-name">${escapeHtml(it.namaBarang)}</div>
+                  <div class="konversi-item-sim">
+                    ${escapeHtml(it.idBarang)} &bull; Stok: <b>${stokAwal.toLocaleString("id-ID")} -&gt; ${stokAkhir.toLocaleString("id-ID")}</b> ${escapeHtml(satuan)}
+                  </div>
+                  ${
+                    isKurang
+                      ? `<div class="konversi-item-warn"><i class="fas fa-triangle-exclamation"></i> Stok kurang! Tersedia hanya ${stokAwal.toLocaleString("id-ID")} ${escapeHtml(satuan)}</div>`
+                      : ""
+                  }
+                </div>
+                <div class="konversi-item-right">
+                  <span class="konversi-qty-pill pill-keluar">-${qty.toLocaleString("id-ID")} ${escapeHtml(satuan)}</span>
+                  <button
+                    type="button"
+                    class="btn-aksi btn-void"
+                    title="Hapus baris"
+                    onclick="POS_RETAIL.removeKonversiItem('KELUAR', ${idx})"
+                  >
+                    <i class="fas fa-trash"></i>
+                  </button>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+      }
+    }
+
+    if (boxMasuk) {
+      if (state.konversiMasuk.length === 0) {
+        boxMasuk.innerHTML =
+          '<p class="empty-konversi-text">Belum ada barang hasil jadi yang ditambahkan.</p>';
+      } else {
+        boxMasuk.innerHTML = state.konversiMasuk
+          .map((it, idx) => {
+            const prod = state.produk.find((p) => p.id === it.idBarang);
+            const satuan = (prod && prod.satuan) || it.satuan || "Pcs";
+            const stokAwal = roundQty2(prod ? prod.stok : 0);
+            const qty = roundQty2(it.qty);
+            const stokAkhir = roundQty2(stokAwal + qty);
+
+            return `
+              <div class="konversi-item-row">
+                <div class="konversi-item-main">
+                  <div class="konversi-item-name">${escapeHtml(it.namaBarang)}</div>
+                  <div class="konversi-item-sim">
+                    ${escapeHtml(it.idBarang)} &bull; Stok: <b>${stokAwal.toLocaleString("id-ID")} -&gt; ${stokAkhir.toLocaleString("id-ID")}</b> ${escapeHtml(satuan)}
+                  </div>
+                </div>
+                <div class="konversi-item-right">
+                  <span class="konversi-qty-pill pill-masuk">+${qty.toLocaleString("id-ID")} ${escapeHtml(satuan)}</span>
+                  <button
+                    type="button"
+                    class="btn-aksi btn-void"
+                    title="Hapus baris"
+                    onclick="POS_RETAIL.removeKonversiItem('MASUK', ${idx})"
+                  >
+                    <i class="fas fa-trash"></i>
+                  </button>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+      }
     }
   }
 
@@ -2015,7 +2334,159 @@ async function loadKolomUangArusKas() {
     `;
   }
 
+  async function submitKonversiStok() {
+    if (state.isSubmittingMutasi) return;
+    if (!ensureOperationalBranch("menyimpan rakit / konversi stok")) return;
+
+    if (state.konversiKeluar.length === 0) {
+      window.POS_AUTH.showToast(
+        "Tambahkan minimal 1 barang pada blok Bahan Dipakai / Keluar (-).",
+        "error"
+      );
+      return;
+    }
+    if (state.konversiMasuk.length === 0) {
+      window.POS_AUTH.showToast(
+        "Tambahkan minimal 1 barang pada blok Hasil Jadi / Masuk (+).",
+        "error"
+      );
+      return;
+    }
+
+    const tanggalIso = (document.getElementById("mutasi-tanggal") || {}).value || "";
+    const penerima = String((document.getElementById("mutasi-penerima") || {}).value || "").trim();
+    const keteranganGlobal = String(
+      (document.getElementById("mutasi-ket-global") || {}).value || ""
+    ).trim();
+
+    if (!keteranganGlobal) {
+      window.POS_AUTH.showToast(
+        "Keterangan umum wajib diisi untuk Rakit / Konversi Stok.",
+        "error"
+      );
+      const ketEl = document.getElementById("mutasi-ket-global");
+      if (ketEl) ketEl.focus();
+      return;
+    }
+
+    const keluarIds = new Set(state.konversiKeluar.map((x) => x.idBarang));
+    const overlapItem = state.konversiMasuk.find((x) => keluarIds.has(x.idBarang));
+    if (overlapItem) {
+      window.POS_AUTH.showToast(
+        `Barang "${overlapItem.namaBarang}" tidak boleh berada di Bahan Keluar sekaligus Hasil Masuk.`,
+        "error"
+      );
+      return;
+    }
+
+    for (let i = 0; i < state.konversiKeluar.length; i++) {
+      const it = state.konversiKeluar[i];
+      const prod = state.produk.find((p) => p.id === it.idBarang);
+      const stokTersedia = roundQty2(prod ? prod.stok : 0);
+      const satuan = (prod && prod.satuan) || it.satuan || "Pcs";
+      if (!prod || roundQty2(it.qty) > stokTersedia) {
+        renderKonversiLists();
+        window.POS_AUTH.showToast(
+          `Stok "${it.namaBarang}" tidak mencukupi (tersedia: ${stokTersedia} ${satuan}, dibutuhkan: ${it.qty} ${satuan}).`,
+          "error"
+        );
+        return;
+      }
+    }
+
+    const btn = document.getElementById("btn-simpan-mutasi");
+    state.isSubmittingMutasi = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan Rakit / Konversi...';
+    }
+
+    const payload = {
+      tanggalCustom: tanggalIso ? isoToDmy(tanggalIso) : "",
+      penerima,
+      keterangan: keteranganGlobal,
+      keteranganGlobal,
+      itemsKeluar: state.konversiKeluar.map((it) => ({
+        idBarang: it.idBarang,
+        namaBarang: it.namaBarang,
+        qty: roundQty2(it.qty)
+      })),
+      itemsMasuk: state.konversiMasuk.map((it) => ({
+        idBarang: it.idBarang,
+        namaBarang: it.namaBarang,
+        qty: roundQty2(it.qty)
+      }))
+    };
+
+    let res;
+    try {
+      res = await window.POS_API.simpanKonversiStok(
+        payload,
+        window.POS_API.generateClientRequestId("CNV")
+      );
+    } finally {
+      state.isSubmittingMutasi = false;
+      if (btn) {
+        btn.disabled = false;
+      }
+      onMutasiJenisChange();
+    }
+
+    if (!res || !res.sukses) {
+      window.POS_AUTH.showToast(
+        (res && res.pesan) || "Gagal menyimpan Rakit / Konversi Stok.",
+        "error"
+      );
+      return;
+    }
+
+    if (res.data && Array.isArray(res.data.updatedStocks) && res.data.updatedStocks.length > 0) {
+      res.data.updatedStocks.forEach((u) => {
+        if (!u || !u.idBarang) return;
+        const prod = state.produk.find((p) => p.id === u.idBarang);
+        if (prod && u.stokSesudah !== undefined) {
+          prod.stok = roundQty2(u.stokSesudah);
+        }
+      });
+    } else {
+      state.konversiKeluar.forEach((it) => {
+        const prod = state.produk.find((p) => p.id === it.idBarang);
+        if (prod) prod.stok = roundQty2(Number(prod.stok) - Number(it.qty));
+      });
+      state.konversiMasuk.forEach((it) => {
+        const prod = state.produk.find((p) => p.id === it.idBarang);
+        if (prod) prod.stok = roundQty2(Number(prod.stok) + Number(it.qty));
+      });
+    }
+
+    state.konversiKeluar = [];
+    state.konversiMasuk = [];
+    const ketEl = document.getElementById("mutasi-ket-global");
+    if (ketEl) ketEl.value = "";
+
+    renderKonversiLists();
+    renderMutasiSelect();
+    renderKasirProduk();
+    renderHomeSummary();
+
+    window.dispatchEvent(
+      new CustomEvent("pos:produkUpdated", {
+        detail: { cabang: state.cabang, count: state.produk.length }
+      })
+    );
+
+    window.POS_AUTH.showToast(
+      res.pesan || "Rakit / Konversi Stok berhasil disimpan!",
+      "success"
+    );
+  }
+
   async function submitMutasiStok() {
+    const jenisTrx = (document.getElementById("mutasi-jenis") || {}).value || "MASUK";
+    if (jenisTrx === "KONVERSI") {
+      return submitKonversiStok();
+    }
+
     if (state.isSubmittingMutasi) return;
     if (!ensureOperationalBranch("menyimpan mutasi stok")) return;
 
@@ -2024,7 +2495,6 @@ async function loadKolomUangArusKas() {
       return;
     }
 
-    const jenisTrx = (document.getElementById("mutasi-jenis") || {}).value || "MASUK";
     const tanggalIso = (document.getElementById("mutasi-tanggal") || {}).value || "";
     const penerima = String((document.getElementById("mutasi-penerima") || {}).value || "").trim();
     const keteranganGlobal = String(
@@ -2059,8 +2529,8 @@ async function loadKolomUangArusKas() {
     state.isSubmittingMutasi = false;
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = '<i class="fas fa-check-circle"></i> Simpan Semua Mutasi Stok';
     }
+    onMutasiJenisChange();
 
     if (!res.sukses) {
       window.POS_AUTH.showToast(res.pesan || "Gagal menyimpan mutasi stok.", "error");
@@ -2646,6 +3116,7 @@ async function loadKolomUangArusKas() {
           String(m.namaBarang || "").toLowerCase().includes(q) ||
           String(m.penerima || "").toLowerCase().includes(q) ||
           String(m.keterangan || "").toLowerCase().includes(q) ||
+          String(m.refId || "").toLowerCase().includes(q) ||
           String(m.arah || "").toLowerCase().includes(q)
         );
       });
@@ -2657,6 +3128,32 @@ async function loadKolomUangArusKas() {
         const rowsHtml = activeStok
           .map((m) => {
             const isKeluar = String(m.arah || "").toUpperCase() === "KELUAR";
+            const ketRaw = String(m.keterangan || "");
+            const ketUpper = ketRaw.toUpperCase();
+            const isKonvKeluar =
+              ketUpper.includes("[KONVERSI KELUAR]") || (Boolean(m.isKonversi) && isKeluar);
+            const isKonvMasuk =
+              ketUpper.includes("[KONVERSI MASUK]") || (Boolean(m.isKonversi) && !isKeluar);
+            const isKonv = isKonvKeluar || isKonvMasuk;
+
+            let refGroup = String(m.refId || m.Ref_ID || "").trim();
+            if (!refGroup && isKonv) {
+              const idMatch = String(m.idRestock || "").match(/^(?:OUT|IN)-(CNV-[A-Z0-9-]+)-\d+$/i);
+              if (idMatch) refGroup = idMatch[1];
+            }
+
+            let arahBadgeHtml = `<span class="badge ${isKeluar ? "pengeluaran" : "pemasukan"}">${isKeluar ? "KELUAR" : "MASUK"}</span>`;
+            if (isKonvKeluar) {
+              arahBadgeHtml = '<span class="badge rakit-keluar">RAKIT KELUAR</span>';
+            } else if (isKonvMasuk) {
+              arahBadgeHtml = '<span class="badge rakit-masuk">RAKIT MASUK</span>';
+            }
+
+            const refBadgeHtml =
+              isKonv && refGroup
+                ? ` <span class="badge rakit-ref" title="Grup Rakitan / Konversi"><i class="fas fa-link"></i> ${escapeHtml(refGroup)}</span>`
+                : "";
+
             return `
               <tr>
                 <td>
@@ -2668,8 +3165,8 @@ async function loadKolomUangArusKas() {
                   <div style="font-size:11px; color:#64748b;">${escapeHtml(m.idBarang || "-")} &bull; PJ: ${escapeHtml(m.penerima || "-")}</div>
                 </td>
                 <td>
-                  <span class="badge ${isKeluar ? "pengeluaran" : "pemasukan"}">${isKeluar ? "KELUAR" : "MASUK"}</span>
-                  <div style="font-size:11px; color:#64748b; margin-top:2px;">${escapeHtml(m.keterangan || "-")}</div>
+                  <div style="display:flex; flex-wrap:wrap; align-items:center; gap:4px;">${arahBadgeHtml}${refBadgeHtml}</div>
+                  <div style="font-size:11px; color:#64748b; margin-top:3px;">${escapeHtml(m.keterangan || "-")}</div>
                 </td>
                 <td style="text-align:right; font-weight:700; color:${isKeluar ? "#b91c1c" : "#15803d"}; white-space:nowrap;">
                   ${isKeluar ? "-" : "+"} ${Number(m.qty || 0).toLocaleString("id-ID")} Pcs
@@ -3289,12 +3786,17 @@ async function loadKolomUangArusKas() {
     submitPindahKasInternal,
     submitTutupKas,
 
-    // Mutasi Stok
+    // Mutasi Stok & Rakit / Konversi
     onMutasiJenisChange,
     updateMutasiPreview,
     addMutasiItem,
     removeMutasiItem,
     submitMutasiStok,
+    updateKonversiSelectInfo,
+    addKonversiItem,
+    removeKonversiItem,
+    renderKonversiLists,
+    submitKonversiStok,
 
     // Riwayat & Soft-Delete Void
     switchRiwayatTab,
